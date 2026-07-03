@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 from ...common.colmap import load_colmap_context
-from ...common.geometry import project_point_for_frame, rotmat_to_qvec
+from ...common.geometry import project_point_for_frame, qvec_to_rotmat, rotmat_to_qvec
 from ...common.io import read_json, resolve_from_manifest, write_text
 
 
@@ -61,6 +61,7 @@ def export_scene_for_splatfacto(manifest_path: Path, export_root: Path) -> dict:
     write_colmap_cameras_txt(train_frames, sparse_root / "cameras.txt", export_image_ids)
     write_colmap_images_txt(train_frames, tracks_per_frame, sparse_root / "images.txt", export_image_ids)
     write_colmap_points3d_txt(points_records, point2d_index, sparse_root / "points3D.txt", export_image_ids)
+    export_audit = build_export_audit(train_frames, context)
 
     return {
         "backend": "nerfstudio-splatfacto",
@@ -71,6 +72,55 @@ def export_scene_for_splatfacto(manifest_path: Path, export_root: Path) -> dict:
         "point_count": len(points_records),
         "export_root": str(export_root),
         "colmap_sparse_root": str(sparse_root),
+        "export_audit": export_audit,
+    }
+
+
+def build_export_audit(train_frames: list[dict], context: dict) -> dict:
+    image_map = {int(item["image_id"]): item for item in context["images"]}
+    camera_map = context["cameras"]
+    reprojection_errors = []
+    pose_errors = []
+    checked_frames = 0
+
+    for frame in train_frames:
+        source_image_id = frame.get("source_image_id")
+        if source_image_id is None:
+            continue
+        image = image_map.get(int(source_image_id))
+        if image is None:
+            continue
+        camera = camera_map[image["camera_id"]]
+        scale_x = frame["intrinsics"]["width"] / camera["width"]
+        scale_y = frame["intrinsics"]["height"] / camera["height"]
+        for xy, point_id in zip(image["xys"], image["point3d_ids"], strict=False):
+            if point_id < 0 or int(point_id) not in context["points3d"]:
+                continue
+            projected = project_point_for_frame(context["points3d"][int(point_id)]["xyz"], frame)
+            if projected is None:
+                continue
+            source_xy = np.array([xy[0] * scale_x, xy[1] * scale_y], dtype=np.float64)
+            reprojection_errors.append(float(np.linalg.norm(np.asarray(projected, dtype=np.float64) - source_xy)))
+
+        w2c = np.linalg.inv(np.asarray(frame["pose_c2w"], dtype=np.float64))
+        qvec = rotmat_to_qvec(w2c[:3, :3])
+        reconstructed = np.eye(4, dtype=np.float64)
+        reconstructed[:3, :3] = qvec_to_rotmat(qvec)
+        reconstructed[:3, 3] = w2c[:3, 3]
+        pose_errors.append(float(np.max(np.abs(reconstructed - w2c))))
+        checked_frames += 1
+
+    if not reprojection_errors:
+        return {"status": "no_points"}
+
+    errors = np.asarray(reprojection_errors, dtype=np.float64)
+    pose = np.asarray(pose_errors, dtype=np.float64) if pose_errors else np.zeros((1,), dtype=np.float64)
+    return {
+        "status": "ok",
+        "checked_frames": checked_frames,
+        "reprojection_median_px": float(np.median(errors)),
+        "reprojection_p90_px": float(np.percentile(errors, 90)),
+        "pose_roundtrip_max_abs": float(np.max(pose)),
     }
 
 

@@ -1,9 +1,9 @@
 plan/
-data/
-outputs/
-experiments/
 docs/
-pyproject.toml
-tests/__pycache__
-README.md
-src/aerial_bts_nvs/__pycache__
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db
+VAI_NVS_DATA/
+outputs/
+optimize/

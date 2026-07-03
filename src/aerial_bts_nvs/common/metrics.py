@@ -44,3 +44,30 @@ def reduce_metrics(items: list[dict]) -> dict:
 
 def aggregate_empty_metrics() -> dict:
     return {"psnr": 0.0, "ssim": 0.0, "lpips_proxy": 1.0}
+
+
+def try_create_lpips(device) -> object | None:
+    try:
+        import lpips
+    except ImportError:
+        return None
+    model = lpips.LPIPS(net="alex")
+    return model.to(device).eval()
+
+
+def compute_lpips_value(model, reference: np.ndarray, prediction: np.ndarray, mask: np.ndarray | None = None) -> float:
+    import torch
+
+    ref = reference.astype(np.float32) / 255.0
+    pred = prediction.astype(np.float32) / 255.0
+    if mask is not None:
+        valid = (mask > 0).astype(np.float32)[..., None]
+        ref = ref * valid
+        pred = pred * valid
+    ref_tensor = torch.from_numpy(ref).permute(2, 0, 1).unsqueeze(0).to(next(model.parameters()).device)
+    pred_tensor = torch.from_numpy(pred).permute(2, 0, 1).unsqueeze(0).to(next(model.parameters()).device)
+    ref_tensor = ref_tensor * 2.0 - 1.0
+    pred_tensor = pred_tensor * 2.0 - 1.0
+    with torch.no_grad():
+        value = model(ref_tensor, pred_tensor)
+    return float(value.item())

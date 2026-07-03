@@ -163,7 +163,11 @@ def load_colmap_context(manifest: dict) -> dict | None:
     frames = manifest.get("frames", [])
     if not source_scene or not frames or "source_image_name" not in frames[0]:
         return None
-    model_dir = Path(source_scene) / "sparse" / "0"
+    source_scene_root = Path(source_scene)
+    if manifest.get("source_scene_type") == "vai_phase1":
+        model_dir = source_scene_root / "train" / "sparse" / "0"
+    else:
+        model_dir = source_scene_root / "sparse" / "0"
     if not model_dir.exists():
         return None
     return {

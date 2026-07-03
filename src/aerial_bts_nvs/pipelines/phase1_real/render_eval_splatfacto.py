@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -11,7 +12,8 @@ from PIL import Image
 from nerfstudio.cameras.cameras import Cameras, CameraType
 from nerfstudio.utils.eval_utils import eval_setup
 
-from ...common.metrics import compare_images, reduce_metrics
+from ...common.io import resolve_from_manifest
+from ...common.metrics import compare_images, compute_lpips_value, reduce_metrics, try_create_lpips
 
 
 def main() -> None:
@@ -35,23 +37,81 @@ def main() -> None:
     del config
     pipeline.eval()
     device = pipeline.device
+    lpips_model = try_create_lpips(device)
 
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     scene_dir = manifest_path.parent
+    raw_scene_dir = resolve_from_manifest(scene_dir, manifest["scene_dir"])
     metrics = {}
-    for split_name in ("train", "heldout", "target"):
+    compare_entries: dict[str, list[dict]] = {"train": [], "heldout": [], "target": []}
+    for split_name in ("train", "heldout"):
         split_dir = output_root / split_name
         split_dir.mkdir(parents=True, exist_ok=True)
         split_metrics = []
-        for frame in [frame for frame in manifest["frames"] if frame["split"] == split_name]:
+        split_frames = [frame for frame in manifest["frames"] if frame["split"] == split_name]
+        for index, frame in enumerate(split_frames, start=1):
+            print_progress(f"render {split_name}", index, len(split_frames))
             with torch.no_grad():
                 outputs = pipeline.model.get_outputs_for_camera(make_camera(frame, device))
             image = np.clip(outputs["rgb"].detach().cpu().numpy() * 255.0, 0, 255).astype(np.uint8)
             Image.fromarray(image).save(split_dir / f"{frame['frame_id']}.png")
             gt = np.asarray(Image.open((scene_dir / frame["image_path"]).resolve()).convert("RGB"))
             mask = np.asarray(Image.open((scene_dir / frame["mask_path"]).resolve()).convert("L"))
-            split_metrics.append(compare_images(gt, image, mask))
+            metric = compare_images(gt, image, mask)
+            if lpips_model is not None:
+                metric["lpips"] = compute_lpips_value(lpips_model, gt, image, mask)
+            split_metrics.append(metric)
+            if len(compare_entries[split_name]) < 4:
+                compare_entries[split_name].append(
+                    {
+                        "name": frame["frame_id"],
+                        "gt": gt,
+                        "render": image,
+                    }
+                )
+        finish_progress(f"render {split_name}", len(split_frames))
         metrics[split_name] = reduce_metrics(split_metrics)
+
+    target_dir = output_root / "target"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target_metrics = []
+    target_views = manifest.get("target_views", [])
+    for index, target_view in enumerate(target_views, start=1):
+        print_progress("render target", index, len(target_views))
+        with torch.no_grad():
+            outputs = pipeline.model.get_outputs_for_camera(make_camera(target_view, device))
+        image = np.clip(outputs["rgb"].detach().cpu().numpy() * 255.0, 0, 255).astype(np.uint8)
+        image_name = target_view.get("image_name", f"{target_view['frame_id']}.png")
+        Image.fromarray(image).save(target_dir / image_name)
+        gt_image = target_view.get("gt_image")
+        if gt_image:
+            gt_path = resolve_from_manifest(scene_dir, gt_image)
+            if not gt_path.exists():
+                gt_path = (raw_scene_dir / gt_image).resolve()
+            gt = np.asarray(Image.open(gt_path).convert("RGB"))
+            metric = compare_images(gt, image, np.full(gt.shape[:2], 255, dtype=np.uint8))
+            if lpips_model is not None:
+                metric["lpips"] = compute_lpips_value(lpips_model, gt, image)
+            target_metrics.append(metric)
+            if len(compare_entries["target"]) < 4:
+                compare_entries["target"].append(
+                    {
+                        "name": image_name,
+                        "gt": gt,
+                        "render": image,
+                    }
+                )
+    finish_progress("render target", len(target_views))
+    metrics["target"] = reduce_metrics(target_metrics) if target_metrics else {"render_count": len(target_views), "has_ground_truth": False}
+    for split_name, entries in compare_entries.items():
+        if entries:
+            write_compare_sheet(entries, validation_root / f"visual_compare_{split_name}.png")
+
+    print_progress("camera audit", 0, 3)
+    camera_audit = run_camera_audit(pipeline, device, manifest, scene_dir, raw_scene_dir)
+    finish_progress("camera audit", len(camera_audit.get("samples", [])))
+    (validation_root / "camera_audit.json").write_text(json.dumps(camera_audit, indent=2), encoding="utf-8")
+    (validation_root / "camera_audit.md").write_text(format_camera_audit_md(camera_audit), encoding="utf-8")
 
     (validation_root / "render_metrics.json").write_text(json.dumps({"metrics": metrics, "config_path": str(config_path), "output_root": str(output_root)}, indent=2), encoding="utf-8")
     (validation_root / "render_metrics.md").write_text(
@@ -62,8 +122,10 @@ def main() -> None:
                 f"- train_psnr: {metrics['train']['psnr']:.3f}",
                 f"- heldout_psnr: {metrics['heldout']['psnr']:.3f}",
                 f"- heldout_ssim: {metrics['heldout']['ssim']:.4f}",
+                f"- heldout_lpips: {metrics['heldout']['lpips']:.4f}" if 'lpips' in metrics['heldout'] else "- heldout_lpips: n/a (install lpips package)",
                 f"- heldout_lpips_proxy: {metrics['heldout']['lpips_proxy']:.4f}",
-                f"- target_psnr: {metrics['target']['psnr']:.3f}",
+                f"- target_views_rendered: {len(target_views)}",
+                f"- target_psnr: {metrics['target']['psnr']:.3f}" if 'psnr' in metrics['target'] else "- target_psnr: n/a (no target ground truth)",
             ]
         )
         + "\n",
@@ -81,11 +143,31 @@ def patch_torch_load_for_local_checkpoint() -> None:
     torch.load = patched_torch_load
 
 
-def make_camera(frame: dict, device: torch.device) -> Cameras:
+def print_progress(label: str, index: int, total: int) -> None:
+    total = max(total, 1)
+    percent = int(index * 100 / total)
+    print(f"\r[{label}] {index}/{total} ({percent}%)", end="", file=sys.stderr, flush=True)
+
+
+def finish_progress(label: str, total: int) -> None:
+    if total <= 0:
+        print(f"[{label}] 0/0 (100%)", file=sys.stderr, flush=True)
+        return
+    print(f"\r[{label}] {total}/{total} (100%)", file=sys.stderr, flush=True)
+
+
+def make_camera(frame: dict, device: torch.device, mode: str = "flip_yz") -> Cameras:
     intr = frame["intrinsics"]
     c2w = np.asarray(frame["pose_c2w"], dtype=np.float32)
     c2w_gl = c2w.copy()
-    c2w_gl[:3, 1:3] *= -1.0
+    if mode == "flip_yz":
+        c2w_gl[:3, 1:3] *= -1.0
+    elif mode == "flip_y":
+        c2w_gl[:3, 1] *= -1.0
+    elif mode == "flip_z":
+        c2w_gl[:3, 2] *= -1.0
+    elif mode != "identity":
+        raise ValueError(f"Unknown camera mode: {mode}")
     return Cameras(
         camera_to_worlds=torch.from_numpy(c2w_gl[:3, :4]).unsqueeze(0).to(device),
         fx=torch.tensor([[intr["fx"]]], dtype=torch.float32, device=device),
@@ -97,6 +179,72 @@ def make_camera(frame: dict, device: torch.device) -> Cameras:
         distortion_params=torch.zeros((1, 6), dtype=torch.float32, device=device),
         camera_type=CameraType.PERSPECTIVE,
     )
+
+
+def write_compare_sheet(entries: list[dict], out_path: Path, thumb_width: int = 320) -> None:
+    rows = []
+    for entry in entries:
+        gt = resize_for_sheet(entry["gt"], thumb_width)
+        render = resize_for_sheet(entry["render"], thumb_width)
+        diff = np.abs(gt.astype(np.int16) - render.astype(np.int16)).astype(np.uint8)
+        rows.append(np.concatenate([gt, render, diff], axis=1))
+    Image.fromarray(np.concatenate(rows, axis=0)).save(out_path)
+
+
+def resize_for_sheet(image: np.ndarray, width: int) -> np.ndarray:
+    height = max(1, int(round(image.shape[0] * width / image.shape[1])))
+    return np.asarray(Image.fromarray(image).resize((width, height), Image.Resampling.BILINEAR))
+
+
+def run_camera_audit(pipeline, device: torch.device, manifest: dict, scene_dir: Path, raw_scene_dir: Path) -> dict:
+    modes = ("flip_yz", "identity", "flip_y", "flip_z")
+    samples = []
+    train_frame = next((frame for frame in manifest["frames"] if frame["split"] == "train"), None)
+    heldout_frame = next((frame for frame in manifest["frames"] if frame["split"] == "heldout"), None)
+    target_frame = next((frame for frame in manifest.get("target_views", []) if frame.get("gt_image")), None)
+    audit_samples = (
+        ("train", train_frame, "mask"),
+        ("heldout", heldout_frame, "mask"),
+        ("target", target_frame, "full"),
+    )
+    for sample_index, (sample_name, frame, mask_mode) in enumerate(audit_samples, start=1):
+        if frame is None:
+            continue
+        print_progress("camera audit", sample_index, len(audit_samples))
+        if sample_name == "target":
+            gt_path = resolve_from_manifest(scene_dir, frame["gt_image"])
+            if not gt_path.exists():
+                gt_path = (raw_scene_dir / frame["gt_image"]).resolve()
+            gt = np.asarray(Image.open(gt_path).convert("RGB"))
+            mask = np.full(gt.shape[:2], 255, dtype=np.uint8)
+            frame_name = frame.get("image_name", frame["frame_id"])
+        else:
+            gt = np.asarray(Image.open((scene_dir / frame["image_path"]).resolve()).convert("RGB"))
+            mask = np.asarray(Image.open((scene_dir / frame["mask_path"]).resolve()).convert("L"))
+            frame_name = frame["frame_id"]
+        mode_metrics = {}
+        for mode in modes:
+            with torch.no_grad():
+                outputs = pipeline.model.get_outputs_for_camera(make_camera(frame, device, mode=mode))
+            render = np.clip(outputs["rgb"].detach().cpu().numpy() * 255.0, 0, 255).astype(np.uint8)
+            mode_metrics[mode] = compare_images(gt, render, mask)
+        best_mode = max(mode_metrics.items(), key=lambda item: item[1]["psnr"])[0]
+        samples.append({"sample": sample_name, "frame": frame_name, "best_mode": best_mode, "modes": mode_metrics})
+    return {"samples": samples}
+
+
+def format_camera_audit_md(camera_audit: dict) -> str:
+    lines = ["# Camera Audit", ""]
+    for sample in camera_audit.get("samples", []):
+        lines.append(f"## {sample['sample']} - {sample['frame']}")
+        lines.append("")
+        lines.append("| mode | psnr | ssim | lpips_proxy |")
+        lines.append("|---|---:|---:|---:|")
+        for mode, metric in sample["modes"].items():
+            lines.append(f"| {mode} | {metric['psnr']:.3f} | {metric['ssim']:.4f} | {metric['lpips_proxy']:.4f} |")
+        lines.append(f"- best_mode: {sample['best_mode']}")
+        lines.append("")
+    return "\n".join(lines) + "\n"
 
 
 if __name__ == "__main__":

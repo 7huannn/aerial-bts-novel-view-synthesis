@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 from ...common.io import read_json, relpath, write_json, write_text
@@ -54,6 +55,7 @@ def run_phase1_real(
         reports_root = render_step_root / "reports"
         reports_root.mkdir(parents=True, exist_ok=True)
 
+        log_phase1_real_progress(manifest["scene_id"], "1/3 export")
         export_info = export_scene_for_splatfacto(manifest_path, export_root)
         write_json(export_step_root / "export_info.json", export_info)
         training_command = build_ns_train_command(ns_train=ns_train, export_root=export_root, train_output_root=train_output_root, scene_id=manifest["scene_id"], safe_settings=safe_settings)
@@ -71,9 +73,11 @@ def run_phase1_real(
         )
         os.chmod(train_step_root / "train_command.sh", 0o755)
         if not skip_train:
+            log_phase1_real_progress(manifest["scene_id"], f"2/3 train ({safe_settings['max_num_iterations']} iters)")
             subprocess.run(training_command, check=True, cwd=project_root, env=runtime_env)
 
         config_path = find_single_file(train_output_root, "config.yml")
+        log_phase1_real_progress(manifest["scene_id"], "3/3 render-eval")
         subprocess.run(
             [
                 str(ns_python),
@@ -106,6 +110,11 @@ def run_phase1_real(
             safe_settings,
             prepare_root / "prepare_report.json",
         )
+        log_phase1_real_progress(manifest["scene_id"], "done")
+
+
+def log_phase1_real_progress(scene_id: str, message: str) -> None:
+    print(f"[phase1-real][{scene_id}] {message}", file=sys.stderr, flush=True)
 
 
 def build_ns_train_command(
@@ -140,6 +149,8 @@ def build_ns_train_command(
         str(safe_settings["steps_per_eval_image"]),
         "--steps-per-eval-all-images",
         str(safe_settings["steps_per_eval_all_images"]),
+        "--pipeline.model.enable-collider",
+        "False",
         "--pipeline.model.use-absgrad",
         "True",
         "--pipeline.model.random-init",
@@ -186,13 +197,14 @@ def write_experiment_cards(
     scene_dir = manifest_path.parent
     real_metrics = render_metrics["metrics"]
     mini_metrics = manifest.get("artifacts", {}).get("stage_e", {})
+    target_metrics = real_metrics.get("target", {})
     manifest.setdefault("artifacts", {})["stage_e_real"] = {
         "backend": "nerfstudio-splatfacto",
         "config_path": relpath(config_path, scene_dir),
         "export_root": relpath(Path(export_info["export_root"]), scene_dir),
         "train_psnr": real_metrics["train"]["psnr"],
         "heldout_psnr": real_metrics["heldout"]["psnr"],
-        "target_psnr": real_metrics["target"]["psnr"],
+        "target_psnr": target_metrics.get("psnr"),
     }
     write_json(manifest_path, manifest)
     write_text(
@@ -209,13 +221,15 @@ def write_experiment_cards(
                 f"- max_num_iterations: {max_num_iterations}",
                 f"- config_path: {config_path}",
                 f"- prepare_report: {prepare_report_path}",
+                f"- target_views: {len(manifest.get('target_views', []))}",
                 "",
                 "## Metrics",
                 f"- train_psnr: {real_metrics['train']['psnr']:.3f}",
                 f"- heldout_psnr: {real_metrics['heldout']['psnr']:.3f}",
                 f"- heldout_ssim: {real_metrics['heldout']['ssim']:.4f}",
+                f"- heldout_lpips: {real_metrics['heldout']['lpips']:.4f}" if "lpips" in real_metrics["heldout"] else "- heldout_lpips: n/a (install lpips package)",
                 f"- heldout_lpips_proxy: {real_metrics['heldout']['lpips_proxy']:.4f}",
-                f"- target_psnr: {real_metrics['target']['psnr']:.3f}",
+                f"- target_psnr: {target_metrics['psnr']:.3f}" if "psnr" in target_metrics else "- target_psnr: n/a (no target ground truth)",
             ]
         ),
     )

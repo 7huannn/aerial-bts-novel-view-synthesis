@@ -141,12 +141,13 @@ def project_point_for_frame(point_xyz: np.ndarray, frame: dict) -> tuple[float, 
 
 
 def rotmat_to_qvec(rotation: np.ndarray) -> np.ndarray:
+    rxx, ryx, rzx, rxy, ryy, rzy, rxz, ryz, rzz = rotation.flat
     k = np.array(
         [
-            [rotation[0, 0] - rotation[1, 1] - rotation[2, 2], 0.0, 0.0, 0.0],
-            [rotation[1, 0] + rotation[0, 1], rotation[1, 1] - rotation[0, 0] - rotation[2, 2], 0.0, 0.0],
-            [rotation[2, 0] + rotation[0, 2], rotation[2, 1] + rotation[1, 2], rotation[2, 2] - rotation[0, 0] - rotation[1, 1], 0.0],
-            [rotation[1, 2] - rotation[2, 1], rotation[2, 0] - rotation[0, 2], rotation[0, 1] - rotation[1, 0], rotation[0, 0] + rotation[1, 1] + rotation[2, 2]],
+            [rxx - ryy - rzz, 0.0, 0.0, 0.0],
+            [ryx + rxy, ryy - rxx - rzz, 0.0, 0.0],
+            [rzx + rxz, rzy + ryz, rzz - rxx - ryy, 0.0],
+            [ryz - rzy, rzx - rxz, rxy - ryx, rxx + ryy + rzz],
         ],
         dtype=np.float64,
     ) / 3.0

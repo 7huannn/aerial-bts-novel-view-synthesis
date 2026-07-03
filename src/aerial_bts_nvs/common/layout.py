@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 def vai_nvs_data_root(project_root: Path) -> Path:
-    return project_root / "VAI_NVS_DATA"
+    return project_root / "outputs"
 
 
 def raw_data_root(project_root: Path) -> Path:

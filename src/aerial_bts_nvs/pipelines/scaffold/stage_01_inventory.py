@@ -43,6 +43,14 @@ def stage_01_inventory(scene_dir: Path, processed_root: Path) -> Path:
         )
 
     assign_spatial_splits(frames)
+    target_views = []
+    for raw_target_view in scene_data.get("target_views", []):
+        target_view = dict(raw_target_view)
+        gt_image = raw_target_view.get("gt_image")
+        if gt_image:
+            target_view["gt_image"] = relpath(scene_dir / gt_image, scene_out)
+        target_views.append(target_view)
+
     manifest = {
         "scene_id": scene_id,
         "scene_dir": relpath(scene_dir, scene_out),
@@ -51,11 +59,14 @@ def stage_01_inventory(scene_dir: Path, processed_root: Path) -> Path:
         "coord_system": scene_data.get("coord_system", "opencv"),
         "unit_scale": scene_data.get("unit_scale", "meter"),
         "source_scene": scene_data.get("source_scene"),
+        "source_scene_type": scene_data.get("source_scene_type"),
         "splits": split_counts(frames),
         "image_size": [frames[0]["width"], frames[0]["height"]],
         "frames": frames,
+        "target_views": target_views,
         "artifacts": {},
     }
+    manifest["splits"]["target"] = len(manifest["target_views"])
     manifest_path = scene_out / "manifest.json"
     write_json(manifest_path, manifest)
     write_json(scene_out / "splits.json", {frame["frame_id"]: frame["split"] for frame in frames})
