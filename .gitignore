@@ -6,4 +6,6 @@ __pycache__/
 Thumbs.db
 VAI_NVS_DATA/
 outputs/
+final/
 optimize/
+configs/

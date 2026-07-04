@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 from ...common.io import write_json, write_text
-from ...common.layout import phase1_real_env_root
+from ...common.layout import pipeline_env_root
 
 GSPLAT_PROBE_CODE = """
 import json
@@ -28,12 +28,13 @@ def prepare_phase1_real_env(
     output_tag: str,
     safe_profile: str,
     max_jobs: int | None,
+    pipeline_name: str = "phase1_real",
 ) -> None:
     if not ns_python.exists():
         raise FileNotFoundError(f"Nerfstudio python not found: {ns_python}")
     safe_settings = get_safe_profile_settings(safe_profile, max_num_iterations=0, max_jobs=max_jobs)
     runtime_env = build_nerfstudio_env(ns_python, project_root, safe_settings["max_jobs"])
-    prepare_root = phase1_real_env_root(project_root, output_tag)
+    prepare_root = pipeline_env_root(project_root, pipeline_name, output_tag)
     report = {"safe_profile": safe_profile, "max_jobs": safe_settings["max_jobs"], "ns_python": str(ns_python), "status": "started"}
     write_json(prepare_root / "prepare_report.json", report)
     probe = run_gsplat_probe(ns_python, runtime_env)
