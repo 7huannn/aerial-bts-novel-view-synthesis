@@ -12,6 +12,7 @@ PHASE2_PROFILES = {
             "--pipeline.model.rasterize-mode",
             "antialiased",
         ],
+        "use_masks": True,
     },
     "aa-bilateral": {
         "train_profile": "antialiased-bilateral",
@@ -23,6 +24,15 @@ PHASE2_PROFILES = {
             "--pipeline.model.color-corrected-metrics",
             "True",
         ],
+        "use_masks": True,
+    },
+    "aa-no-mask": {
+        "train_profile": "antialiased-no-mask",
+        "extra_train_args": [
+            "--pipeline.model.rasterize-mode",
+            "antialiased",
+        ],
+        "use_masks": False,
     },
 }
 
@@ -57,6 +67,7 @@ def run_phase2_real(
         project_name="phase2-real",
         train_profile=profile["train_profile"],
         extra_train_args=profile["extra_train_args"],
+        use_masks=profile["use_masks"],
         comparison_ref={
             "pipeline_name": "phase1_real",
             "output_tag": baseline_output_tag,

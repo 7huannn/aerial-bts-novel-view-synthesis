@@ -25,6 +25,7 @@ def run_splatfacto_pipeline(
     project_name: str,
     train_profile: str,
     extra_train_args: list[str] | None = None,
+    use_masks: bool = True,
     comparison_ref: dict | None = None,
 ) -> None:
     processed_root = processed_data_root(project_root)
@@ -78,6 +79,7 @@ def run_splatfacto_pipeline(
             project_name=project_name,
             safe_settings=safe_settings,
             extra_train_args=extra_train_args,
+            use_masks=use_masks,
         )
         write_text(
             train_step_root / "train_command.sh",
@@ -151,6 +153,7 @@ def build_ns_train_command(
     project_name: str,
     safe_settings: dict[str, int | str],
     extra_train_args: list[str] | None,
+    use_masks: bool,
 ) -> list[str]:
     command = [
         str(ns_train),
@@ -195,8 +198,12 @@ def build_ns_train_command(
             str(export_root),
             "--images-path",
             "images",
-            "--masks-path",
-            "masks",
+        ]
+    )
+    if use_masks:
+        command.extend(["--masks-path", "masks"])
+    command.extend(
+        [
             "--colmap-path",
             "colmap/sparse/0",
             "--orientation-method",

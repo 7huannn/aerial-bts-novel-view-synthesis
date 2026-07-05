@@ -13,11 +13,12 @@ from .pipelines.phase3_final.finalize_submission import run_phase3_finalize
 from .pipelines.scaffold.bootstrap_sample_scene import bootstrap_sample_dataset
 from .pipelines.scaffold.import_colmap import import_colmap_scene, import_vai_phase1_scene
 from .pipelines.scaffold.runner import run_phase1
+from .pipelines.scaffold.stage_01_inventory import rewrite_processed_splits
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="BTS NVS pipelines")
-    parser.add_argument("command", choices=["bootstrap-sample", "phase1", "import-colmap", "import-vai-scene", "phase1-real", "phase1-real-prepare", "phase2-real", "phase3-finalize", "package-submission"])
+    parser.add_argument("command", choices=["bootstrap-sample", "phase1", "import-colmap", "import-vai-scene", "rewrite-splits", "phase1-real", "phase1-real-prepare", "phase2-real", "phase3-finalize", "package-submission"])
     parser.add_argument("--project-root", default=".")
     parser.add_argument("--source-scene")
     parser.add_argument("--scene-id")
@@ -30,7 +31,7 @@ def main() -> None:
     parser.add_argument("--max-jobs", type=int)
     parser.add_argument("--skip-train", action="store_true")
     parser.add_argument("--skip-prepare", action="store_true")
-    parser.add_argument("--phase2-profile", default="aa", choices=["aa", "aa-bilateral"])
+    parser.add_argument("--phase2-profile", default="aa", choices=["aa", "aa-bilateral", "aa-no-mask"])
     parser.add_argument("--baseline-output-tag", default="phase1-real-qfix-10k")
     parser.add_argument("--pipeline-name", default="phase1_real")
     parser.add_argument("--final-dir", default="final")
@@ -51,6 +52,9 @@ def main() -> None:
         if not args.source_scene or not args.scene_id:
             raise SystemExit("--source-scene and --scene-id are required for import-vai-scene")
         import_vai_phase1_scene(project_root=project_root, source_scene=Path(args.source_scene).resolve(), scene_id=args.scene_id, max_frames=args.max_frames, resize_factor=args.resize_factor)
+        return
+    if args.command == "rewrite-splits":
+        rewrite_processed_splits(project_root=project_root, scene_id=args.scene_id)
         return
     if args.command == "phase1-real-prepare":
         prepare_phase1_real_env(

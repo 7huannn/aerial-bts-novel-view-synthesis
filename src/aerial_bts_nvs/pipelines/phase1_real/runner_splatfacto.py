@@ -30,5 +30,6 @@ def run_phase1_real(
         project_name="phase1-real",
         train_profile="baseline-qfix",
         extra_train_args=None,
+        use_masks=True,
         comparison_ref=None,
     )
