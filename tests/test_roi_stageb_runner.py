@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from aerial_bts_nvs.pipelines.roi_finetune.runner import compute_total_iterations, resolve_base_checkpoint
+from aerial_bts_nvs.pipelines.roi_finetune.runner import compute_total_iterations, discover_existing_stageb_checkpoints, resolve_base_checkpoint
 
 
 class RoiStageBRunnerTest(unittest.TestCase):
@@ -23,6 +23,18 @@ class RoiStageBRunnerTest(unittest.TestCase):
 
             self.assertEqual(checkpoint.name, "step-000029999.ckpt")
             self.assertEqual(step, 29999)
+
+    def test_discover_existing_stageb_checkpoints_sorts_results(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            models = root / "nerfstudio" / "scene_a" / "splatfacto" / "run" / "nerfstudio_models"
+            models.mkdir(parents=True, exist_ok=True)
+            (models / "step-000010000.ckpt").write_text("", encoding="utf-8")
+            (models / "step-000075300.ckpt").write_text("", encoding="utf-8")
+
+            checkpoints = discover_existing_stageb_checkpoints(root)
+
+            self.assertEqual([path.name for path in checkpoints], ["step-000010000.ckpt", "step-000075300.ckpt"])
 
 
 if __name__ == "__main__":

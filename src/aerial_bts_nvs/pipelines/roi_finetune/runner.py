@@ -35,6 +35,10 @@ def compute_total_iterations(base_step: int, additional_iterations: int) -> int:
     return base_step + additional_iterations
 
 
+def discover_existing_stageb_checkpoints(train_output_root: Path) -> list[Path]:
+    return sorted(train_output_root.rglob("step-*.ckpt"))
+
+
 def run_phase2_real_roi_stageb(
     project_root: Path,
     scene_id: str,
@@ -84,6 +88,14 @@ def run_phase2_real_roi_stageb(
     render_step_root = pipeline_step_root(project_root, scene_id, "phase2_real", output_tag, "03_render_eval")
     reports_root = render_step_root / "reports"
     reports_root.mkdir(parents=True, exist_ok=True)
+    existing_stageb_checkpoints = discover_existing_stageb_checkpoints(train_step_root / "nerfstudio")
+    if existing_stageb_checkpoints and not skip_train:
+        latest_existing = existing_stageb_checkpoints[-1]
+        raise RuntimeError(
+            "existing Stage B checkpoints found for this output_tag; "
+            f"refusing to continue implicitly from {latest_existing}. "
+            "Use a fresh --output-tag or remove the old Stage B run directory first."
+        )
 
     log_pipeline_progress("phase2_real", scene_id, "1/3 select-export-stageb")
     selection_report = select_stageb_train_frames(
