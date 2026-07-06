@@ -154,6 +154,7 @@ def build_ns_train_command(
     safe_settings: dict[str, int | str],
     extra_train_args: list[str] | None,
     use_masks: bool,
+    load_checkpoint: Path | None = None,
 ) -> list[str]:
     command = [
         str(ns_train),
@@ -189,6 +190,8 @@ def build_ns_train_command(
         "--pipeline.model.background-color",
         "black",
     ]
+    if load_checkpoint is not None:
+        command.extend(["--load-checkpoint", str(load_checkpoint)])
     if extra_train_args:
         command.extend(extra_train_args)
     command.extend(

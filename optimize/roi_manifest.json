@@ -1,0 +1,17 @@
+{
+  "hni0131_private": {
+    "default_roi": [540, 180, 220, 620],
+    "heldout": {},
+    "target": {}
+  },
+  "hcm0249_private": {
+    "default_roi": [520, 160, 240, 640],
+    "heldout": {},
+    "target": {}
+  },
+  "hni0265_private": {
+    "default_roi": [520, 160, 240, 640],
+    "heldout": {},
+    "target": {}
+  }
+}
