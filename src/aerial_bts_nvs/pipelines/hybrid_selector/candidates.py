@@ -32,8 +32,8 @@ def hybrid_candidate_root(project_root: Path, scene_id: str, output_tag: str) ->
     return pipeline_root(project_root, scene_id, "hybrid_selector", output_tag) / "candidates"
 
 
-def candidate_output_path(project_root: Path, scene_id: str, output_tag: str, method: str, image_name: str) -> Path:
-    root = hybrid_candidate_root(project_root, scene_id, output_tag) / method
+def candidate_output_path(project_root: Path, scene_id: str, output_tag: str, split_name: str, method: str, image_name: str) -> Path:
+    root = hybrid_candidate_root(project_root, scene_id, output_tag) / split_name / method
     root.mkdir(parents=True, exist_ok=True)
     return root / image_name
 
@@ -63,12 +63,14 @@ def render_nearest_candidate(
     manifest: dict[str, Any],
     target_view: dict[str, Any],
     output_tag: str,
+    *,
+    split_name: str = "target",
 ) -> Path:
     nearest = find_nearest_train_frames(manifest, target_view, count=1)[0]
     image = load_frame_image(scene_root, nearest, size=target_size(target_view))
     return write_candidate_image(
         image,
-        candidate_output_path(project_root, manifest["scene_id"], output_tag, "nearest", target_view["image_name"]),
+        candidate_output_path(project_root, manifest["scene_id"], output_tag, split_name, "nearest", target_view["image_name"]),
     )
 
 
@@ -78,6 +80,8 @@ def render_blend2_candidate(
     manifest: dict[str, Any],
     target_view: dict[str, Any],
     output_tag: str,
+    *,
+    split_name: str = "target",
 ) -> Path:
     nearest = find_nearest_train_frames(manifest, target_view, count=2)
     size = target_size(target_view)
@@ -94,7 +98,7 @@ def render_blend2_candidate(
         image = np.clip((weight_a * image_a + weight_b * image_b) / total, 0, 255).astype(np.uint8)
     return write_candidate_image(
         image,
-        candidate_output_path(project_root, manifest["scene_id"], output_tag, "blend2", target_view["image_name"]),
+        candidate_output_path(project_root, manifest["scene_id"], output_tag, split_name, "blend2", target_view["image_name"]),
     )
 
 
@@ -106,6 +110,7 @@ def render_warp_candidate(
     output_tag: str,
     *,
     max_angle_deg: float = 10.0,
+    split_name: str = "target",
 ) -> Path | None:
     nearest = find_nearest_train_frames(manifest, target_view, count=1)[0]
     score = similarity_score(nearest, target_view)
@@ -125,5 +130,5 @@ def render_warp_candidate(
     warped = cv2.warpAffine(image, matrix, (width, height), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
     return write_candidate_image(
         warped,
-        candidate_output_path(project_root, manifest["scene_id"], output_tag, "warp", target_view["image_name"]),
+        candidate_output_path(project_root, manifest["scene_id"], output_tag, split_name, "warp", target_view["image_name"]),
     )

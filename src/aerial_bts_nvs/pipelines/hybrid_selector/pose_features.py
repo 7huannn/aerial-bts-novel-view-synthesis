@@ -42,6 +42,40 @@ def score_heldout_hardness(frame: dict[str, Any], target_views: list[dict[str, A
     return min(similarity_score(frame, target_view) for target_view in target_views)
 
 
+def compute_view_pose_features(train_frames: list[dict[str, Any]], target_view: dict[str, Any]) -> dict[str, Any]:
+    ranked = []
+    target_center = camera_center(target_view)
+    target_forward = forward_vector(target_view)
+    for frame in train_frames:
+        train_center = camera_center(frame)
+        translation = float(np.linalg.norm(train_center - target_center))
+        angle_deg = rotation_angle_degrees(forward_vector(frame), target_forward)
+        score = translation + 0.02 * angle_deg
+        ranked.append(
+            {
+                "frame_id": frame["frame_id"],
+                "translation": translation,
+                "angle_deg": angle_deg,
+                "score": score,
+            }
+        )
+    ranked.sort(key=lambda item: item["score"])
+    best = ranked[0]
+    second = ranked[1] if len(ranked) > 1 else ranked[0]
+    features = {
+        "target_frame_id": target_view["frame_id"],
+        "image_name": target_view.get("image_name", f"{target_view['frame_id']}.png"),
+        "nearest_train_frame_id": best["frame_id"],
+        "second_train_frame_id": second["frame_id"],
+        "nearest_translation": best["translation"],
+        "nearest_angle_deg": best["angle_deg"],
+        "nearest_similarity_score": best["score"],
+        "nearest_rank_gap": max(0.0, second["score"] - best["score"]),
+    }
+    features["target_class"] = classify_target(features)
+    return features
+
+
 def classify_target(features: dict[str, Any]) -> str:
     nearest_translation = float(features["nearest_translation"])
     nearest_angle_deg = float(features["nearest_angle_deg"])
@@ -66,37 +100,7 @@ def compute_target_pose_features(manifest: dict[str, Any]) -> dict[str, Any]:
 
     targets = []
     for target_view in target_views:
-        ranked = []
-        target_center = camera_center(target_view)
-        target_forward = forward_vector(target_view)
-        for frame in train_frames:
-            train_center = camera_center(frame)
-            translation = float(np.linalg.norm(train_center - target_center))
-            angle_deg = rotation_angle_degrees(forward_vector(frame), target_forward)
-            score = translation + 0.02 * angle_deg
-            ranked.append(
-                {
-                    "frame_id": frame["frame_id"],
-                    "translation": translation,
-                    "angle_deg": angle_deg,
-                    "score": score,
-                }
-            )
-        ranked.sort(key=lambda item: item["score"])
-        best = ranked[0]
-        second = ranked[1] if len(ranked) > 1 else ranked[0]
-        features = {
-            "target_frame_id": target_view["frame_id"],
-            "image_name": target_view.get("image_name", f"{target_view['frame_id']}.png"),
-            "nearest_train_frame_id": best["frame_id"],
-            "second_train_frame_id": second["frame_id"],
-            "nearest_translation": best["translation"],
-            "nearest_angle_deg": best["angle_deg"],
-            "nearest_similarity_score": best["score"],
-            "nearest_rank_gap": max(0.0, second["score"] - best["score"]),
-        }
-        features["target_class"] = classify_target(features)
-        targets.append(features)
+        targets.append(compute_view_pose_features(train_frames, target_view))
 
     class_counts: dict[str, int] = {}
     for item in targets:
