@@ -108,6 +108,7 @@ Purpose:
 Responsibilities:
 
 - map each scene id to chosen Phase 2 profile and chosen `output_tag`
+- define exact competition build scene order
 - optionally store short note for why this scene uses that policy
 
 Example shape:
@@ -115,7 +116,16 @@ Example shape:
 ```json
 {
   "pipeline_name": "phase2_real",
-  "default_output_tag": "phase2-aa-splitfix-30k",
+  "final_scene_order": [
+    "hcm0249_private",
+    "hcm0254_private",
+    "hcm0276_private",
+    "hcm1439_private",
+    "hni0131_private",
+    "hni0265_private",
+    "hni0366_private",
+    "hni0437_private"
+  ],
   "scenes": {
     "hni0265_private": {
       "phase2_profile": "aa-no-mask",
@@ -133,9 +143,13 @@ Example shape:
 
 Rules:
 
+- every competition scene must be explicitly listed
+- `final_scene_order` is required for competition build
+- no `default_output_tag` fallback behavior for competition build
 - `scene_id` keys must match processed scene ids
 - `output_tag` must point to existing run artifacts
 - script consumers must fail loudly if scene missing or tag missing
+- scene set in `final_scene_order` and `scenes` must match exactly
 
 ## File 2: `optimize/roi_manifest.json`
 
@@ -145,6 +159,7 @@ Purpose:
 
 Responsibilities:
 
+- store scene-level fallback ROI
 - store manual ROI rectangles by scene and frame
 - support at least heldout frames
 - optionally support target images for later audit
@@ -154,8 +169,12 @@ Example shape:
 ```json
 {
   "hni0131_private": {
+    "default_roi": [540, 180, 220, 620],
     "heldout": {
-      "DJI_20241227154754_0197_V": [540, 180, 220, 620]
+      "DJI_20241227154754_0197_V": [550, 170, 220, 640]
+    },
+    "target": {
+      "DJI_20241227154830_0224_V.JPG": [560, 160, 230, 650]
     }
   }
 }
@@ -165,6 +184,10 @@ Rules:
 
 - rectangle format: `[x, y, w, h]`
 - coordinates are in final rendered image space
+- `default_roi` is optional but recommended
+- per-frame override order:
+  1. exact split/frame override
+  2. `default_roi`
 - missing ROI is allowed per frame, but script should report coverage count
 
 Reason for manual manifest:
@@ -178,6 +201,7 @@ Reason for manual manifest:
 Purpose:
 
 - generate comparable scene-level report for one chosen run
+- support pairwise compare for same scene across two `output_tag` values
 
 Inputs:
 
@@ -185,6 +209,7 @@ Inputs:
 - `--scene-id`
 - `--pipeline-name`
 - `--output-tag`
+- optional `--compare-output-tag`
 - `--policy-path`
 - `--roi-manifest-path`
 
@@ -193,6 +218,7 @@ Outputs:
 - scene provenance JSON
 - ROI metrics JSON
 - compact markdown summary
+- compare markdown/json when `--compare-output-tag` is set
 
 Provenance payload should include:
 
@@ -206,7 +232,13 @@ Provenance payload should include:
 - `config_path`
 - `target_render_root`
 - generation timestamp
-- hashes of first `N` target images, where `N=5`
+- `git_commit`
+- `git_dirty`
+- `checkpoint_step` if discoverable
+- `num_target_images`
+- `image_size`
+- deterministic hashes of first, middle, last target images
+- optional `scene_manifest_sha256`
 
 ROI metric payload should include:
 
@@ -215,12 +247,23 @@ ROI metric payload should include:
 - heldout ROI PSNR/SSIM/LPIPS-proxy aggregated over ROI frames
 - per-frame ROI metrics
 
+Compare mode payload should include:
+
+- base `output_tag`
+- compare `output_tag`
+- full-frame delta
+- ROI delta
+- `recommended_tag`
+- short `reason`
+
 Implementation notes:
 
 - reuse existing manifest and render outputs
 - do not rerender
 - crop same ROI from GT and render, then call existing metric functions if practical
 - if no ROI exists for scene, script must fail with clear message
+- compare mode is same-scene only
+- recommendation rule should prefer ROI improvement first, then reject large full-frame regression
 
 ## Script 2: `scripts/finalize_mixed_submission.py`
 
@@ -233,6 +276,7 @@ Inputs:
 - `--project-root`
 - `--final-dir`
 - `--policy-path`
+- optional `--dry-run`
 - optional `--scene-id`
 
 Behavior:
@@ -242,6 +286,12 @@ Behavior:
 - copy target renders into `final/<SCENE_NAME>/`
 - regenerate `final/_reports/phase3_manifest.json`
 - include top-level `scene_output_tags` map in aggregate report
+- if `--dry-run`:
+  - validate policy completeness
+  - validate run roots
+  - validate target render counts against `test_poses.csv`
+  - validate destination output paths
+  - do not copy or mutate `final/`
 
 Non-goals:
 
@@ -301,11 +351,13 @@ Rent bigger GPU only if at least one local branch shows meaningful ROI win and c
 Scripts must fail early on:
 
 - missing scene in policy
+- missing scene in `final_scene_order`
 - missing run root
 - missing render metrics
 - missing ROI annotation
 - missing target images during provenance hash step
 - invalid ROI rectangle bounds
+- mismatch between ordered scene list and scene map
 
 Scripts should print short actionable error text, not traceback-only failure.
 
@@ -323,16 +375,19 @@ Manual verification:
 - rebuild `final/`
 - verify all 8 scene reports are `ready`
 - verify aggregate manifest contains scene-specific tags
+- verify `--dry-run` passes before live finalize
 
 ## Acceptance Criteria
 
 Project is ready for next phase when:
 
 1. one command rebuilds mixed `final/` from policy
-2. every finalized scene carries explicit provenance metadata
-3. ROI metrics exist for annotated heldout frames
-4. two hard scenes can be compared across cheap local branches using both ROI and full-frame metrics
-5. server decision can be based on evidence, not visual impression only
+2. one command `--dry-run` validates mixed submission without copying
+3. every finalized scene carries explicit provenance metadata
+4. ROI metrics exist for annotated heldout frames
+5. two hard scenes can be compared across cheap local branches using both ROI and full-frame metrics
+6. compare report emits `recommended_tag` and reason
+7. server decision can be based on evidence, not visual impression only
 
 ## Risks
 
