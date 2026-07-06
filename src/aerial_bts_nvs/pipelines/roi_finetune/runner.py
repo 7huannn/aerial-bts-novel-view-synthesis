@@ -117,11 +117,11 @@ def run_phase2_real_roi_stageb(
     write_json(export_step_root / "export_info.json", export_info)
 
     base_checkpoint, base_step = resolve_base_checkpoint(project_root, scene_id, base_output_tag)
-    total_iterations = compute_total_iterations(base_step, additional_iterations)
+    expected_end_step = compute_total_iterations(base_step, additional_iterations)
     train_safe_settings = dict(safe_settings)
-    train_safe_settings["max_num_iterations"] = total_iterations
-    train_safe_settings["steps_per_eval_image"] = total_iterations + 1
-    train_safe_settings["steps_per_eval_all_images"] = total_iterations + 1
+    train_safe_settings["max_num_iterations"] = additional_iterations
+    train_safe_settings["steps_per_eval_image"] = expected_end_step + 1
+    train_safe_settings["steps_per_eval_all_images"] = expected_end_step + 1
     training_command = build_ns_train_command(
         ns_train=ns_train,
         export_root=export_root,
@@ -154,11 +154,11 @@ def run_phase2_real_roi_stageb(
             "base_checkpoint": str(base_checkpoint),
             "base_step": base_step,
             "additional_iterations": additional_iterations,
-            "total_iterations": total_iterations,
+            "expected_end_step": expected_end_step,
         },
     )
     if not skip_train:
-        log_pipeline_progress("phase2_real", scene_id, f"2/3 train-roi-stageb (+{additional_iterations} iters from step {base_step})")
+        log_pipeline_progress("phase2_real", scene_id, f"2/3 train-roi-stageb (+{additional_iterations} iters from step {base_step}, end at {expected_end_step})")
         subprocess.run(training_command, check=True, cwd=project_root, env=runtime_env)
 
     config_path = find_single_file(train_step_root / "nerfstudio", "config.yml")
@@ -189,7 +189,7 @@ def run_phase2_real_roi_stageb(
         render_metrics=read_json(render_step_root / "validation" / "render_metrics.json"),
         config_path=config_path,
         export_info=export_info,
-        max_num_iterations=total_iterations,
+        max_num_iterations=additional_iterations,
         ns_python=ns_python,
         safe_profile=safe_profile,
         safe_settings=train_safe_settings,
