@@ -21,6 +21,11 @@ def load_roi_manifest(path: Path) -> dict:
     return read_json(path)
 
 
+def resolve_heldout_full_frame_metrics(validation_payload: dict) -> dict:
+    metrics = validation_payload["metrics"]
+    return metrics.get("heldout_full_frame", metrics["heldout"])
+
+
 def resolve_roi(roi_manifest: dict, scene_id: str, split_name: str, frame_name: str) -> tuple[int, int, int, int]:
     scene = roi_manifest.get(scene_id)
     if scene is None:
@@ -214,7 +219,7 @@ def evaluate_single_run(
         "scene_id": scene_id,
         "output_tag": output_tag,
         "frame_count_with_roi": len(per_frame),
-        "heldout_full_frame": validation_payload["metrics"]["heldout"],
+        "heldout_full_frame": resolve_heldout_full_frame_metrics(validation_payload),
         "heldout_roi": reduce_metrics(roi_items),
         "per_frame": per_frame,
     }

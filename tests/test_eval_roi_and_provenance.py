@@ -59,7 +59,15 @@ class EvalRoiAndProvenanceTest(unittest.TestCase):
             for name in ("0001.png", "0002.png", "0003.png"):
                 Image.new("RGB", (8, 6), color=(10, 20, 30)).save(run_root / "renders/target" / name)
             (run_root / "validation/render_metrics.json").write_text(
-                json.dumps({"metrics": {"heldout": {"psnr": 21.0, "ssim": 0.91, "lpips_proxy": 0.05}}}),
+                json.dumps(
+                    {
+                        "metrics": {
+                            "heldout": {"psnr": 21.0, "ssim": 0.91, "lpips_proxy": 0.05},
+                            "heldout_full_frame": {"psnr": 20.8, "ssim": 0.905, "lpips_proxy": 0.051},
+                            "heldout_masked": {"psnr": 21.0, "ssim": 0.91, "lpips_proxy": 0.05},
+                        }
+                    }
+                ),
                 encoding="utf-8",
             )
 
@@ -129,7 +137,15 @@ class EvalRoiAndProvenanceTest(unittest.TestCase):
             (run_root / "validation").mkdir(parents=True, exist_ok=True)
             Image.new("RGB", (8, 6), color=(10, 20, 30)).save(run_root / "renders/target/0001.png")
             (run_root / "validation/render_metrics.json").write_text(
-                json.dumps({"metrics": {"heldout": {"psnr": 21.0, "ssim": 0.91, "lpips_proxy": 0.05}}}),
+                json.dumps(
+                    {
+                        "metrics": {
+                            "heldout": {"psnr": 21.0, "ssim": 0.91, "lpips_proxy": 0.05},
+                            "heldout_full_frame": {"psnr": 20.8, "ssim": 0.905, "lpips_proxy": 0.051},
+                            "heldout_masked": {"psnr": 21.0, "ssim": 0.91, "lpips_proxy": 0.05},
+                        }
+                    }
+                ),
                 encoding="utf-8",
             )
 
@@ -211,7 +227,15 @@ class EvalRoiAndProvenanceTest(unittest.TestCase):
                 for name in ("0001.png", "0002.png", "0003.png"):
                     Image.new("RGB", (8, 6), color=(10, 20, 30)).save(run_root / "renders/target" / name)
                 (run_root / "validation/render_metrics.json").write_text(
-                    json.dumps({"metrics": {"heldout": {"psnr": heldout_psnr, "ssim": 0.91, "lpips_proxy": 0.05}}}),
+                    json.dumps(
+                        {
+                            "metrics": {
+                                "heldout": {"psnr": heldout_psnr, "ssim": 0.91, "lpips_proxy": 0.05},
+                                "heldout_full_frame": {"psnr": heldout_psnr, "ssim": 0.91, "lpips_proxy": 0.05},
+                                "heldout_masked": {"psnr": heldout_psnr + 0.2, "ssim": 0.915, "lpips_proxy": 0.048},
+                            }
+                        }
+                    ),
                     encoding="utf-8",
                 )
 

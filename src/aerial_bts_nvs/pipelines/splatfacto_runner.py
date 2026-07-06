@@ -244,6 +244,8 @@ def write_experiment_cards(
     manifest = read_json(manifest_path)
     scene_dir = manifest_path.parent
     real_metrics = render_metrics["metrics"]
+    heldout_metrics = resolve_heldout_metrics(real_metrics)
+    heldout_masked_metrics = real_metrics.get("heldout_masked")
     target_metrics = real_metrics.get("target", {})
     stage_key = "stage_e_real" if pipeline_name == "phase1_real" else f"{pipeline_name}_result"
     manifest.setdefault("artifacts", {})[stage_key] = {
@@ -251,7 +253,7 @@ def write_experiment_cards(
         "config_path": relpath(config_path, scene_dir),
         "export_root": relpath(Path(export_info["export_root"]), scene_dir),
         "train_psnr": real_metrics["train"]["psnr"],
-        "heldout_psnr": real_metrics["heldout"]["psnr"],
+        "heldout_psnr": heldout_metrics["psnr"],
         "target_psnr": target_metrics.get("psnr"),
         "profile": train_profile,
         "output_tag": output_tag,
@@ -277,10 +279,12 @@ def write_experiment_cards(
                 "",
                 "## Metrics",
                 f"- train_psnr: {real_metrics['train']['psnr']:.3f}",
-                f"- heldout_psnr: {real_metrics['heldout']['psnr']:.3f}",
-                f"- heldout_ssim: {real_metrics['heldout']['ssim']:.4f}",
-                f"- heldout_lpips: {real_metrics['heldout']['lpips']:.4f}" if "lpips" in real_metrics["heldout"] else "- heldout_lpips: n/a (install lpips package)",
-                f"- heldout_lpips_proxy: {real_metrics['heldout']['lpips_proxy']:.4f}",
+                f"- heldout_full_frame_psnr: {heldout_metrics['psnr']:.3f}",
+                f"- heldout_full_frame_ssim: {heldout_metrics['ssim']:.4f}",
+                f"- heldout_full_frame_lpips: {heldout_metrics['lpips']:.4f}" if "lpips" in heldout_metrics else "- heldout_full_frame_lpips: n/a (install lpips package)",
+                f"- heldout_full_frame_lpips_proxy: {heldout_metrics['lpips_proxy']:.4f}",
+                f"- heldout_masked_psnr: {heldout_masked_metrics['psnr']:.3f}" if heldout_masked_metrics else "- heldout_masked_psnr: n/a",
+                f"- heldout_masked_ssim: {heldout_masked_metrics['ssim']:.4f}" if heldout_masked_metrics else "- heldout_masked_ssim: n/a",
                 f"- target_psnr: {target_metrics['psnr']:.3f}" if "psnr" in target_metrics else "- target_psnr: n/a (no target ground truth)",
             ]
         ),
@@ -296,7 +300,7 @@ def write_experiment_cards(
                     "| backend | train_psnr | heldout_psnr | notes |",
                     "|---|---:|---:|---|",
                     f"| mini_gaussian_cpu | {mini_metrics.get('train_psnr', float('nan')):.3f} | {mini_metrics.get('heldout_psnr', float('nan')):.3f} | scaffold/debug fallback |",
-                    f"| nerfstudio-splatfacto | {real_metrics['train']['psnr']:.3f} | {real_metrics['heldout']['psnr']:.3f} | real 3DGS baseline |",
+                    f"| nerfstudio-splatfacto | {real_metrics['train']['psnr']:.3f} | {heldout_metrics['psnr']:.3f} | real 3DGS baseline |",
                 ]
             ),
         )
@@ -338,10 +342,14 @@ def load_render_metrics(project_root: Path, scene_id: str, pipeline_name: str, o
     return read_json(path)["metrics"]
 
 
+def resolve_heldout_metrics(metrics: dict) -> dict:
+    return metrics.get("heldout_full_frame") or metrics["heldout"]
+
+
 def build_comparison_report(scene_id: str, label: str, baseline_metrics: dict, current_metrics: dict) -> str:
     def row(split: str) -> str:
-        baseline = baseline_metrics[split]
-        current = current_metrics[split]
+        baseline = resolve_heldout_metrics(baseline_metrics) if split == "heldout" else baseline_metrics[split]
+        current = resolve_heldout_metrics(current_metrics) if split == "heldout" else current_metrics[split]
         if "psnr" not in baseline or "psnr" not in current:
             return f"| {split} | n/a | n/a | n/a | n/a |"
         return (

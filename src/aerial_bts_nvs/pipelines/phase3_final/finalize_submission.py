@@ -208,9 +208,13 @@ def build_invalid_reason(missing_files: list[str], size_errors: list[dict], rows
     return ", ".join(parts) if parts else "unknown"
 
 
+def resolve_heldout_metrics(metrics: dict) -> dict:
+    return metrics.get("heldout_full_frame") or metrics.get("heldout") or {}
+
+
 def build_submission_checklist(scene_summary: dict) -> str:
     metrics = scene_summary.get("metrics") or {}
-    heldout = metrics.get("heldout") or {}
+    heldout = resolve_heldout_metrics(metrics)
     checks = [
         ("target view count matches test_poses.csv", scene_summary["actual_target_count"] == scene_summary["expected_target_count"]),
         ("no missing target file", not scene_summary["missing_files"]),
@@ -239,7 +243,7 @@ def build_submission_checklist(scene_summary: dict) -> str:
 
 def build_stage_g_decision(scene_summary: dict) -> str:
     metrics = scene_summary.get("metrics") or {}
-    heldout = metrics.get("heldout") or {}
+    heldout = resolve_heldout_metrics(metrics)
     lines = [
         f"# Stage G Decision - {scene_summary['scene_id']}",
         "",
@@ -255,7 +259,7 @@ def build_stage_g_decision(scene_summary: dict) -> str:
 
 def build_stage_h_audit(scene_summary: dict) -> str:
     metrics = scene_summary.get("metrics") or {}
-    heldout = metrics.get("heldout") or {}
+    heldout = resolve_heldout_metrics(metrics)
     camera_audit = scene_summary.get("camera_audit") or {}
     samples = camera_audit.get("samples") or []
     lines = [

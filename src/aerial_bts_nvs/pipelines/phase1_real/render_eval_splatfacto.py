@@ -13,7 +13,7 @@ from nerfstudio.cameras.cameras import Cameras, CameraType
 from nerfstudio.utils.eval_utils import eval_setup
 
 from ...common.io import resolve_from_manifest
-from ...common.metrics import compare_images, compute_lpips_value, reduce_metrics, try_create_lpips
+from ...common.metrics import compare_images, compare_images_full_frame, compute_lpips_value, reduce_metrics, try_create_lpips, white_mask_like
 
 
 def main() -> None:
@@ -47,7 +47,8 @@ def main() -> None:
     for split_name in ("train", "heldout"):
         split_dir = output_root / split_name
         split_dir.mkdir(parents=True, exist_ok=True)
-        split_metrics = []
+        split_metrics_masked = []
+        split_metrics_full_frame = []
         split_frames = [frame for frame in manifest["frames"] if frame["split"] == split_name]
         for index, frame in enumerate(split_frames, start=1):
             print_progress(f"render {split_name}", index, len(split_frames))
@@ -57,10 +58,13 @@ def main() -> None:
             Image.fromarray(image).save(split_dir / f"{frame['frame_id']}.png")
             gt = np.asarray(Image.open((scene_dir / frame["image_path"]).resolve()).convert("RGB"))
             mask = np.asarray(Image.open((scene_dir / frame["mask_path"]).resolve()).convert("L"))
-            metric = compare_images(gt, image, mask)
+            metric_masked = compare_images(gt, image, mask)
+            metric_full_frame = compare_images_full_frame(gt, image)
             if lpips_model is not None:
-                metric["lpips"] = compute_lpips_value(lpips_model, gt, image, mask)
-            split_metrics.append(metric)
+                metric_masked["lpips"] = compute_lpips_value(lpips_model, gt, image, mask)
+                metric_full_frame["lpips"] = compute_lpips_value(lpips_model, gt, image, white_mask_like(gt))
+            split_metrics_masked.append(metric_masked)
+            split_metrics_full_frame.append(metric_full_frame)
             if len(compare_entries[split_name]) < 4:
                 compare_entries[split_name].append(
                     {
@@ -70,7 +74,12 @@ def main() -> None:
                     }
                 )
         finish_progress(f"render {split_name}", len(split_frames))
-        metrics[split_name] = reduce_metrics(split_metrics)
+        if split_name == "heldout":
+            metrics["heldout_masked"] = reduce_metrics(split_metrics_masked)
+            metrics["heldout_full_frame"] = reduce_metrics(split_metrics_full_frame)
+            metrics["heldout"] = metrics["heldout_full_frame"]
+        else:
+            metrics[split_name] = reduce_metrics(split_metrics_full_frame)
 
     target_dir = output_root / "target"
     target_dir.mkdir(parents=True, exist_ok=True)
@@ -120,10 +129,14 @@ def main() -> None:
                 "# Phase 1-real Validation",
                 "",
                 f"- train_psnr: {metrics['train']['psnr']:.3f}",
-                f"- heldout_psnr: {metrics['heldout']['psnr']:.3f}",
-                f"- heldout_ssim: {metrics['heldout']['ssim']:.4f}",
-                f"- heldout_lpips: {metrics['heldout']['lpips']:.4f}" if 'lpips' in metrics['heldout'] else "- heldout_lpips: n/a (install lpips package)",
-                f"- heldout_lpips_proxy: {metrics['heldout']['lpips_proxy']:.4f}",
+                f"- heldout_full_frame_psnr: {metrics['heldout_full_frame']['psnr']:.3f}",
+                f"- heldout_full_frame_ssim: {metrics['heldout_full_frame']['ssim']:.4f}",
+                f"- heldout_full_frame_lpips: {metrics['heldout_full_frame']['lpips']:.4f}" if 'lpips' in metrics['heldout_full_frame'] else "- heldout_full_frame_lpips: n/a (install lpips package)",
+                f"- heldout_full_frame_lpips_proxy: {metrics['heldout_full_frame']['lpips_proxy']:.4f}",
+                f"- heldout_masked_psnr: {metrics['heldout_masked']['psnr']:.3f}",
+                f"- heldout_masked_ssim: {metrics['heldout_masked']['ssim']:.4f}",
+                f"- heldout_masked_lpips: {metrics['heldout_masked']['lpips']:.4f}" if 'lpips' in metrics['heldout_masked'] else "- heldout_masked_lpips: n/a (install lpips package)",
+                f"- heldout_masked_lpips_proxy: {metrics['heldout_masked']['lpips_proxy']:.4f}",
                 f"- target_views_rendered: {len(target_views)}",
                 f"- target_psnr: {metrics['target']['psnr']:.3f}" if 'psnr' in metrics['target'] else "- target_psnr: n/a (no target ground truth)",
             ]

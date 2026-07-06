@@ -58,7 +58,17 @@ class Phase3FinalizeTest(unittest.TestCase):
             (run_root / "validation").mkdir(parents=True, exist_ok=True)
             Image.new("RGB", (4, 3), color=(10, 20, 30)).save(run_root / "renders/target/0001.png")
             (run_root / "validation/render_metrics.json").write_text(
-                json.dumps({"metrics": {"heldout": {"psnr": 21.0, "ssim": 0.91}, "train": {}, "target": {}}}),
+                json.dumps(
+                    {
+                        "metrics": {
+                            "heldout": {"psnr": 21.0, "ssim": 0.91},
+                            "heldout_full_frame": {"psnr": 21.0, "ssim": 0.91},
+                            "heldout_masked": {"psnr": 21.5, "ssim": 0.92},
+                            "train": {},
+                            "target": {},
+                        }
+                    }
+                ),
                 encoding="utf-8",
             )
             (run_root / "validation/camera_audit.json").write_text(json.dumps({"samples": []}), encoding="utf-8")

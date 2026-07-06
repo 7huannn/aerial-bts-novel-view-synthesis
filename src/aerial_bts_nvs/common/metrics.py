@@ -5,6 +5,10 @@ import math
 import numpy as np
 
 
+def white_mask_like(reference: np.ndarray) -> np.ndarray:
+    return np.full(reference.shape[:2], 255, dtype=np.uint8)
+
+
 def compare_images(reference: np.ndarray, prediction: np.ndarray, mask: np.ndarray) -> dict:
     valid = mask > 0
     ref = reference.astype(np.float32) / 255.0
@@ -17,6 +21,10 @@ def compare_images(reference: np.ndarray, prediction: np.ndarray, mask: np.ndarr
     ssim = simple_ssim(ref, pred, valid)
     lpips_proxy = float(np.mean(np.abs(diff)))
     return {"psnr": psnr, "ssim": ssim, "lpips_proxy": lpips_proxy}
+
+
+def compare_images_full_frame(reference: np.ndarray, prediction: np.ndarray) -> dict:
+    return compare_images(reference, prediction, white_mask_like(reference))
 
 
 def simple_ssim(ref: np.ndarray, pred: np.ndarray, valid: np.ndarray) -> float:
