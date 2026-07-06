@@ -10,7 +10,7 @@ from ...common.layout import pipeline_env_root, pipeline_root, pipeline_step_roo
 from ..phase1_real.prepare_env_gsplat import build_nerfstudio_env, get_safe_profile_settings, prepare_phase1_real_env, shell_quote
 from ..phase2_real.runner_splatfacto import PHASE2_PROFILES
 from ..splatfacto_runner import build_ns_train_command, find_single_file, log_pipeline_progress, write_experiment_cards
-from .export_stageb_dataset import export_stageb_dataset
+from .export_stageb_dataset import STAGEB_DATASET_MODES, export_stageb_dataset
 from .selection import select_stageb_train_frames
 
 
@@ -52,6 +52,7 @@ def run_phase2_real_roi_stageb(
     phase2_profile: str,
     base_output_tag: str,
     roi_manifest_path: Path,
+    dataset_mode: str = "roi-crop",
     hard_heldout_count: int = 8,
     per_anchor_top_k: int = 2,
     min_selected_frames: int = 24,
@@ -59,6 +60,8 @@ def run_phase2_real_roi_stageb(
 ) -> None:
     if phase2_profile not in PHASE2_PROFILES:
         raise ValueError(f"Unknown phase2 profile: {phase2_profile}")
+    if dataset_mode not in STAGEB_DATASET_MODES:
+        raise ValueError(f"Unknown dataset_mode: {dataset_mode}")
     profile = PHASE2_PROFILES[phase2_profile]
     if not ns_python.exists():
         raise FileNotFoundError(f"Nerfstudio python not found: {ns_python}")
@@ -113,6 +116,7 @@ def run_phase2_real_roi_stageb(
         roi_manifest_path=roi_manifest_path,
         selected_frame_ids=selection_report["selected_frame_ids"],
         use_masks=profile["use_masks"],
+        dataset_mode=dataset_mode,
     )
     write_json(export_step_root / "export_info.json", export_info)
 
@@ -155,10 +159,11 @@ def run_phase2_real_roi_stageb(
             "base_step": base_step,
             "additional_iterations": additional_iterations,
             "expected_end_step": expected_end_step,
+            "dataset_mode": dataset_mode,
         },
     )
     if not skip_train:
-        log_pipeline_progress("phase2_real", scene_id, f"2/3 train-roi-stageb (+{additional_iterations} iters from step {base_step}, end at {expected_end_step})")
+        log_pipeline_progress("phase2_real", scene_id, f"2/3 train-stageb[{dataset_mode}] (+{additional_iterations} iters from step {base_step}, end at {expected_end_step})")
         subprocess.run(training_command, check=True, cwd=project_root, env=runtime_env)
 
     config_path = find_single_file(train_step_root / "nerfstudio", "config.yml")
@@ -196,13 +201,13 @@ def run_phase2_real_roi_stageb(
         prepare_report_path=prepare_root / "prepare_report.json",
         pipeline_name="phase2_real",
         project_name="phase2-real",
-        train_profile=f"{profile['train_profile']}-roi-stageb",
+        train_profile=f"{profile['train_profile']}-stageb-{dataset_mode}",
         output_tag=output_tag,
         comparison_ref={
             "pipeline_name": "phase2_real",
             "output_tag": base_output_tag,
-            "label": "ROI Stage B vs base control",
-            "report_name": "roi_stageb_vs_control.md",
+            "label": f"Stage B ({dataset_mode}) vs base control",
+            "report_name": "stageb_vs_control.md",
         },
         project_root=project_root,
     )

@@ -36,6 +36,7 @@ def main() -> None:
     parser.add_argument("--baseline-output-tag", default="phase1-real-qfix-10k")
     parser.add_argument("--base-output-tag")
     parser.add_argument("--roi-manifest-path", default="optimize/roi_manifest.json")
+    parser.add_argument("--stageb-dataset-mode", default="full-frame-selected", choices=["roi-crop", "full-frame-selected"])
     parser.add_argument("--hard-heldout-count", type=int, default=8)
     parser.add_argument("--per-anchor-top-k", type=int, default=2)
     parser.add_argument("--min-selected-frames", type=int, default=24)
@@ -121,6 +122,7 @@ def main() -> None:
             phase2_profile=args.phase2_profile,
             base_output_tag=args.base_output_tag,
             roi_manifest_path=roi_manifest_path.resolve(),
+            dataset_mode=args.stageb_dataset_mode,
             hard_heldout_count=args.hard_heldout_count,
             per_anchor_top_k=args.per_anchor_top_k,
             min_selected_frames=args.min_selected_frames,

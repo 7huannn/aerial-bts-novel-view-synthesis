@@ -13,6 +13,8 @@ from ...common.geometry import project_point_for_frame
 from ...common.io import read_json, resolve_from_manifest, write_text
 from ..phase1_real.export_colmap_train import write_colmap_cameras_txt, write_colmap_images_txt, write_colmap_points3d_txt
 
+STAGEB_DATASET_MODES = {"roi-crop", "full-frame-selected"}
+
 
 def adjust_intrinsics_for_roi(intrinsics: dict[str, Any], roi: tuple[int, int, int, int]) -> dict[str, Any]:
     x, y, w, h = roi
@@ -56,7 +58,10 @@ def export_stageb_dataset(
     selected_frame_ids: list[str],
     *,
     use_masks: bool,
+    dataset_mode: str = "roi-crop",
 ) -> dict[str, Any]:
+    if dataset_mode not in STAGEB_DATASET_MODES:
+        raise ValueError(f"unknown dataset_mode: {dataset_mode}")
     manifest = read_json(manifest_path)
     scene_dir = manifest_path.parent
     context = load_colmap_context(manifest)
@@ -78,29 +83,34 @@ def export_stageb_dataset(
     if len(source_frames) < 2:
         raise RuntimeError(f"Scene {manifest['scene_id']} needs at least 2 selected train frames for Stage B.")
 
-    cropped_frames = []
+    exported_frames = []
     roi_by_frame: dict[str, tuple[int, int, int, int]] = {}
     for frame in source_frames:
-        roi = resolve_scene_roi(roi_manifest, manifest["scene_id"], frame["frame_id"])
-        roi_by_frame[frame["frame_id"]] = roi
         image_src = resolve_from_manifest(scene_dir, frame["image_path"])
-        image = np.asarray(Image.open(image_src).convert("RGB"))
-        crop = crop_rgb(image, roi)
         image_name = f"{frame['frame_id']}{image_src.suffix}"
-        Image.fromarray(crop).save(images_root / image_name)
+        exported_frame = dict(frame)
+        if dataset_mode == "roi-crop":
+            roi = resolve_scene_roi(roi_manifest, manifest["scene_id"], frame["frame_id"])
+            roi_by_frame[frame["frame_id"]] = roi
+            image = np.asarray(Image.open(image_src).convert("RGB"))
+            Image.fromarray(crop_rgb(image, roi)).save(images_root / image_name)
+            exported_frame["intrinsics"] = adjust_intrinsics_for_roi(frame["intrinsics"], roi)
+            exported_frame["width"] = exported_frame["intrinsics"]["width"]
+            exported_frame["height"] = exported_frame["intrinsics"]["height"]
+        else:
+            copy_or_link_file(image_src, images_root / image_name)
         if use_masks:
             mask_src = resolve_from_manifest(scene_dir, frame["mask_path"])
-            mask = np.asarray(Image.open(mask_src).convert("L"))
-            Image.fromarray(crop_rgb(mask, roi)).save(masks_root / f"{frame['frame_id']}.png")
-        cropped_frame = dict(frame)
-        cropped_frame["intrinsics"] = adjust_intrinsics_for_roi(frame["intrinsics"], roi)
-        cropped_frame["width"] = cropped_frame["intrinsics"]["width"]
-        cropped_frame["height"] = cropped_frame["intrinsics"]["height"]
-        cropped_frames.append(cropped_frame)
+            if dataset_mode == "roi-crop":
+                mask = np.asarray(Image.open(mask_src).convert("L"))
+                Image.fromarray(crop_rgb(mask, roi_by_frame[frame["frame_id"]])).save(masks_root / f"{frame['frame_id']}.png")
+            else:
+                copy_or_link_file(mask_src, masks_root / f"{frame['frame_id']}.png")
+        exported_frames.append(exported_frame)
 
-    frame_by_source_id = {int(frame["source_image_id"]): frame for frame in cropped_frames}
-    export_image_ids = {frame["frame_id"]: idx + 1 for idx, frame in enumerate(cropped_frames)}
-    tracks_per_frame: dict[str, list[tuple[float, float, int]]] = {frame["frame_id"]: [] for frame in cropped_frames}
+    frame_by_source_id = {int(frame["source_image_id"]): frame for frame in exported_frames}
+    export_image_ids = {frame["frame_id"]: idx + 1 for idx, frame in enumerate(exported_frames)}
+    tracks_per_frame: dict[str, list[tuple[float, float, int]]] = {frame["frame_id"]: [] for frame in exported_frames}
     points_records = []
 
     for point_id, point in context["points3d"].items():
@@ -128,20 +138,22 @@ def export_stageb_dataset(
             tracks_per_frame[frame["frame_id"]].append((xy[0], xy[1], int(point_id)))
 
     point2d_index = {(frame_id, point_id): idx for frame_id, entries in tracks_per_frame.items() for idx, (_, _, point_id) in enumerate(entries)}
-    write_colmap_cameras_txt(cropped_frames, sparse_root / "cameras.txt", export_image_ids)
-    write_colmap_images_txt(cropped_frames, tracks_per_frame, sparse_root / "images.txt", export_image_ids)
+    write_colmap_cameras_txt(exported_frames, sparse_root / "cameras.txt", export_image_ids)
+    write_colmap_images_txt(exported_frames, tracks_per_frame, sparse_root / "images.txt", export_image_ids)
     write_colmap_points3d_txt(points_records, point2d_index, sparse_root / "points3D.txt", export_image_ids)
-    write_text(
-        export_root / "crop_manifest.txt",
-        "\n".join(f"{frame_id} {roi[0]} {roi[1]} {roi[2]} {roi[3]}" for frame_id, roi in sorted(roi_by_frame.items())),
-    )
+    if dataset_mode == "roi-crop":
+        write_text(
+            export_root / "crop_manifest.txt",
+            "\n".join(f"{frame_id} {roi[0]} {roi[1]} {roi[2]} {roi[3]}" for frame_id, roi in sorted(roi_by_frame.items())),
+        )
     return {
         "backend": "nerfstudio-splatfacto-stageb",
         "scene_id": manifest["scene_id"],
-        "selected_train_frame_count": len(cropped_frames),
+        "dataset_mode": dataset_mode,
+        "selected_train_frame_count": len(exported_frames),
         "full_train_frame_count": sum(1 for frame in manifest["frames"] if frame.get("split") == "train"),
         "point_count": len(points_records),
         "export_root": str(export_root),
         "colmap_sparse_root": str(sparse_root),
-        "selected_frame_ids": [frame["frame_id"] for frame in cropped_frames],
+        "selected_frame_ids": [frame["frame_id"] for frame in exported_frames],
     }
