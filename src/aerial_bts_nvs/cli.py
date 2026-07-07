@@ -15,11 +15,13 @@ from .pipelines.scaffold.bootstrap_sample_scene import bootstrap_sample_dataset
 from .pipelines.scaffold.import_colmap import import_colmap_scene, import_vai_phase1_scene
 from .pipelines.scaffold.runner import run_phase1
 from .pipelines.scaffold.stage_01_inventory import rewrite_processed_splits
+from scripts.report_artifact_cleanup import build_report, render_markdown
+from .common.io import write_json, write_text
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="BTS NVS pipelines")
-    parser.add_argument("command", choices=["bootstrap-sample", "phase1", "import-colmap", "import-vai-scene", "rewrite-splits", "phase1-real", "phase1-real-prepare", "phase2-real", "phase2-real-roi-stageb", "phase3-finalize", "package-submission"])
+    parser.add_argument("command", choices=["bootstrap-sample", "phase1", "import-colmap", "import-vai-scene", "rewrite-splits", "phase1-real", "phase1-real-prepare", "phase2-real", "phase2-real-roi-stageb", "phase3-finalize", "package-submission", "artifact-cleanup"])
     parser.add_argument("--project-root", default=".")
     parser.add_argument("--source-scene")
     parser.add_argument("--scene-id")
@@ -45,6 +47,7 @@ def main() -> None:
     parser.add_argument("--final-dir", default="final")
     parser.add_argument("--skip-missing-scenes", action="store_true")
     parser.add_argument("--clean-final-scene", action="store_true")
+    parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
 
     project_root = Path(args.project_root).resolve()
@@ -142,6 +145,13 @@ def main() -> None:
         return
     if args.command == "package-submission":
         package_submission(project_root=project_root, output_tag=args.output_tag, scene_id=args.scene_id, pipeline_name=args.pipeline_name)
+        return
+    if args.command == "artifact-cleanup":
+        report = build_report(project_root=project_root, apply=args.apply)
+        report_root = project_root / "outputs" / "cleanup_reports"
+        stem = "artifact_cleanup_apply" if args.apply else "artifact_cleanup_dry_run"
+        write_json(report_root / f"{stem}.json", report)
+        write_text(report_root / f"{stem}.md", render_markdown(report))
         return
     run_phase1(project_root)
 
