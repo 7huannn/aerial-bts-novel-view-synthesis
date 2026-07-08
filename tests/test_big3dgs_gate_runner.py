@@ -133,6 +133,41 @@ class Big3DGSGateRunnerTest(unittest.TestCase):
             report = json.loads(report_path.read_text(encoding="utf-8"))
             self.assertEqual(report["status"], "ready")
 
+    def test_validate_only_writes_compare_report_against_public_baselines(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output_tag = "phase2-local-big-smoke-1k"
+            candidate_root = root / f"outputs/runs/hcm0031_public/big3dgs_gate/{output_tag}"
+            self._write_manifest(root)
+            self._write_run_artifacts(candidate_root)
+            (candidate_root / "03_render_eval/validation/render_metrics.json").write_text(
+                json.dumps({"metrics": {"target": {"psnr": 21.3, "ssim": 0.923, "lpips_proxy": 0.03}}}),
+                encoding="utf-8",
+            )
+            for baseline_tag, baseline_psnr in (("phase2-aa-30k", 20.9), ("phase2-aa-50k", 21.0)):
+                baseline_root = root / f"outputs/runs/hcm0031_public/phase2_real/{baseline_tag}/03_render_eval/validation"
+                baseline_root.mkdir(parents=True)
+                (baseline_root / "render_metrics.json").write_text(
+                    json.dumps({"metrics": {"target": {"psnr": baseline_psnr, "ssim": 0.92, "lpips_proxy": 0.03}}}),
+                    encoding="utf-8",
+                )
+
+            report_path = run_big3dgs_gate(
+                project_root=root,
+                scene_id="hcm0031_public",
+                gate_name="validate-only",
+                profile_name="local-4060-big-smoke",
+                output_tag=output_tag,
+                ns_python=Path("/tmp/python"),
+                max_num_iterations=1000,
+                skip_train=True,
+                skip_prepare=True,
+            )
+
+            compare_report = json.loads((report_path.parent / "compare_report.json").read_text(encoding="utf-8"))
+            self.assertTrue(compare_report["decision"]["passed"])
+            self.assertEqual(compare_report["best_baseline_tag"], "phase2-aa-50k")
+
     def test_runner_rejects_profile_for_wrong_gate(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

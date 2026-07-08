@@ -3,10 +3,10 @@ from __future__ import annotations
 from dataclasses import asdict
 from pathlib import Path
 
-from ...common.io import read_json
+from ...common.io import read_json, write_json, write_text
 from ...common.layout import pipeline_root, pipeline_step_root, processed_data_root
 from ..splatfacto_runner import run_splatfacto_pipeline
-from .profiles import build_gate_profile
+from .profiles import build_gate_profile, passes_metric_gate
 from .validation import validate_render_outputs, validate_run_artifacts, write_gate_report
 
 PIPELINE_NAME = "big3dgs_gate"
@@ -47,6 +47,56 @@ def _enforce_gate_rules(project_root: Path, scene_id: str, gate_name: str, outpu
             raise RuntimeError("public-proof requires a ready a5000-smoke gate report first")
     if gate_name == "private-focus" and _find_ready_gate_report(project_root, PUBLIC_SCENE_ID, "public-proof") is None:
         raise RuntimeError("private-focus requires a ready public-proof gate report first")
+
+
+def _load_metrics(project_root: Path, scene_id: str, pipeline_name: str, output_tag: str) -> dict:
+    metrics_path = pipeline_root(project_root, scene_id, pipeline_name, output_tag) / "03_render_eval/validation/render_metrics.json"
+    return read_json(metrics_path)["metrics"]
+
+
+def build_public_compare_report(project_root: Path, scene_id: str, candidate_output_tag: str) -> dict:
+    candidate_metrics = _load_metrics(project_root, scene_id, PIPELINE_NAME, candidate_output_tag)
+    candidate_target = candidate_metrics.get("target", {})
+    baselines = []
+    for output_tag in ("phase2-aa-30k", "phase2-aa-50k"):
+        metrics = _load_metrics(project_root, scene_id, "phase2_real", output_tag)
+        baselines.append({"pipeline_name": "phase2_real", "output_tag": output_tag, "target": metrics.get("target", {})})
+    best_baseline = max(baselines, key=lambda item: float(item["target"].get("psnr", 0.0)))
+    decision = passes_metric_gate(best_baseline["target"], candidate_target)
+    return {
+        "scene_id": scene_id,
+        "candidate_pipeline_name": PIPELINE_NAME,
+        "candidate_output_tag": candidate_output_tag,
+        "candidate_target": candidate_target,
+        "best_baseline_tag": best_baseline["output_tag"],
+        "best_baseline_target": best_baseline["target"],
+        "baselines": baselines,
+        "decision": {"passed": decision.passed, "reason": decision.reason, "deltas": decision.deltas},
+    }
+
+
+def render_compare_markdown(report: dict) -> str:
+    if "candidate_target" not in report:
+        return "# Big3DGS Gate Compare\n\n- decision: reject\n- reason: missing_public_baseline\n"
+    decision = report["decision"]
+    candidate = report["candidate_target"]
+    baseline = report["best_baseline_target"]
+    lines = [
+        f"# Big3DGS Gate Compare - {report['scene_id']}",
+        "",
+        f"- candidate_output_tag: {report['candidate_output_tag']}",
+        f"- best_baseline_tag: {report['best_baseline_tag']}",
+        f"- decision: {'pass' if decision['passed'] else 'reject'}",
+        f"- reason: {decision['reason']}",
+        "",
+        "| metric | baseline | candidate | delta |",
+        "|---|---:|---:|---:|",
+    ]
+    for key in ("psnr", "ssim", "lpips_proxy"):
+        baseline_value = float(baseline.get(key, 0.0))
+        candidate_value = float(candidate.get(key, 0.0))
+        lines.append(f"| {key} | {baseline_value:.4f} | {candidate_value:.4f} | {candidate_value - baseline_value:+.4f} |")
+    return "\n".join(lines)
 
 
 def run_big3dgs_gate(
@@ -130,4 +180,16 @@ def run_big3dgs_gate(
         pipeline_step_root(project_root, scene_id, PIPELINE_NAME, output_tag, "04_gate_report") / "gate_report.json"
     )
     write_gate_report(report_path, report)
+    if scene_id == PUBLIC_SCENE_ID:
+        try:
+            compare_report = build_public_compare_report(project_root, scene_id, output_tag)
+        except FileNotFoundError:
+            compare_report = {
+                "scene_id": scene_id,
+                "candidate_output_tag": output_tag,
+                "decision": {"passed": False, "reason": "missing_public_baseline", "deltas": {}},
+            }
+        report_root = report_path.parent
+        write_json(report_root / "compare_report.json", compare_report)
+        write_text(report_root / "compare_report.md", render_compare_markdown(compare_report))
     return report_path
