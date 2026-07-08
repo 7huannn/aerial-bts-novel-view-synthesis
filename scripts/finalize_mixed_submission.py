@@ -38,6 +38,7 @@ def validate_policy(policy: dict, processed_root: Path, scene_id: str | None = N
         specs.append(
             {
                 "scene_id": item,
+                "pipeline_name": spec.get("pipeline_name", policy.get("pipeline_name", "phase2_real")),
                 "output_tag": spec["output_tag"],
                 "phase2_profile": spec.get("phase2_profile"),
             }
@@ -81,7 +82,8 @@ def run_mixed_finalize(
     dry_run: bool,
 ) -> dict:
     policy = load_policy(policy_path)
-    if policy.get("pipeline_name") != pipeline_name:
+    scene_values = policy.get("scenes", {}).values()
+    if policy.get("pipeline_name") != pipeline_name and not any("pipeline_name" in spec for spec in scene_values):
         raise ValueError(f"policy pipeline_name mismatch: {policy.get('pipeline_name')} != {pipeline_name}")
     processed_root = processed_data_root(project_root)
     scene_specs = validate_policy(policy, processed_root, scene_id=scene_id)
@@ -89,7 +91,7 @@ def run_mixed_finalize(
         validate_scene_artifacts(
             project_root=project_root,
             scene_root=processed_root / spec["scene_id"],
-            pipeline_name=pipeline_name,
+            pipeline_name=spec["pipeline_name"],
             output_tag=spec["output_tag"],
             final_dir=final_dir,
         )
@@ -104,7 +106,7 @@ def run_mixed_finalize(
             project_root=project_root,
             scene_root=processed_root / spec["scene_id"],
             output_tag=spec["output_tag"],
-            pipeline_name=pipeline_name,
+            pipeline_name=spec["pipeline_name"],
             final_root=final_dir,
             clean_final_scene=True,
         )
@@ -120,6 +122,7 @@ def run_mixed_finalize(
             "pipeline_name": pipeline_name,
             "final_root": str(final_dir),
             "scene_output_tags": {item["scene_id"]: item["output_tag"] for item in scene_specs},
+            "scene_pipeline_names": {item["scene_id"]: item["pipeline_name"] for item in scene_specs},
             "scenes": scene_summaries,
         },
     )

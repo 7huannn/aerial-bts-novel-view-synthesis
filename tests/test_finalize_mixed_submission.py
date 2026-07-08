@@ -69,6 +69,32 @@ class FinalizeMixedSubmissionTest(unittest.TestCase):
 
             self.assertEqual([item["scene_id"] for item in specs], ["scene_a", "scene_b"])
 
+    def test_validate_policy_allows_scene_level_pipeline_name(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            processed_root = root / "outputs/processed"
+            for scene in ("scene_a", "scene_b"):
+                (processed_root / scene).mkdir(parents=True)
+                (processed_root / scene / "manifest.json").write_text(
+                    json.dumps({"scene_id": scene, "source_scene": scene}),
+                    encoding="utf-8",
+                )
+
+            specs = validate_policy(
+                {
+                    "pipeline_name": "phase2_real",
+                    "final_scene_order": ["scene_a", "scene_b"],
+                    "scenes": {
+                        "scene_a": {"output_tag": "phase2-aa-30k"},
+                        "scene_b": {"pipeline_name": "big3dgs_gate", "output_tag": "phase2-a5000-big-30k"},
+                    },
+                },
+                processed_root,
+            )
+
+            self.assertEqual(specs[0]["pipeline_name"], "phase2_real")
+            self.assertEqual(specs[1]["pipeline_name"], "big3dgs_gate")
+
     def test_run_mixed_finalize_dry_run_validates_artifacts(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

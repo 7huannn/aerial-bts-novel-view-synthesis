@@ -168,6 +168,54 @@ class Big3DGSGateRunnerTest(unittest.TestCase):
             self.assertTrue(compare_report["decision"]["passed"])
             self.assertEqual(compare_report["best_baseline_tag"], "phase2-aa-50k")
 
+    def test_validate_only_writes_private_compare_against_locked_final_tag(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scene_id = "hcm0249_private"
+            output_tag = "phase2-a5000-big-30k"
+            self._write_manifest(root, scene_id)
+            final_reports = root / "final/_reports"
+            final_reports.mkdir(parents=True)
+            (final_reports / "phase3_manifest.json").write_text(
+                json.dumps(
+                    {
+                        "pipeline_name": "phase2_real",
+                        "scene_output_tags": {scene_id: "phase2-aa-splitfix-30k"},
+                        "scenes": [],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            candidate_root = root / f"outputs/runs/{scene_id}/big3dgs_gate/{output_tag}"
+            self._write_run_artifacts(candidate_root)
+            (candidate_root / "03_render_eval/validation/render_metrics.json").write_text(
+                json.dumps({"metrics": {"heldout": {"psnr": 24.0, "ssim": 0.965, "lpips_proxy": 0.03}}}),
+                encoding="utf-8",
+            )
+            baseline_root = root / f"outputs/runs/{scene_id}/phase2_real/phase2-aa-splitfix-30k/03_render_eval/validation"
+            baseline_root.mkdir(parents=True)
+            (baseline_root / "render_metrics.json").write_text(
+                json.dumps({"metrics": {"heldout": {"psnr": 23.7, "ssim": 0.961, "lpips_proxy": 0.03}}}),
+                encoding="utf-8",
+            )
+
+            report_path = run_big3dgs_gate(
+                project_root=root,
+                scene_id=scene_id,
+                gate_name="validate-only",
+                profile_name="a5000-big",
+                output_tag=output_tag,
+                ns_python=Path("/tmp/python"),
+                max_num_iterations=30000,
+                skip_train=True,
+                skip_prepare=True,
+            )
+
+            compare_report = json.loads((report_path.parent / "private_compare_report.json").read_text(encoding="utf-8"))
+            self.assertTrue(compare_report["decision"]["passed"])
+            self.assertEqual(compare_report["locked_pipeline_name"], "phase2_real")
+            self.assertEqual(compare_report["locked_output_tag"], "phase2-aa-splitfix-30k")
+
     def test_runner_rejects_profile_for_wrong_gate(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

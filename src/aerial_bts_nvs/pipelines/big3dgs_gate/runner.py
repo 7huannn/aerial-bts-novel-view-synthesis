@@ -75,6 +75,40 @@ def build_public_compare_report(project_root: Path, scene_id: str, candidate_out
     }
 
 
+def _load_locked_final_tag(project_root: Path, scene_id: str) -> dict:
+    manifest_path = project_root / "final" / "_reports" / "phase3_manifest.json"
+    payload = read_json(manifest_path)
+    output_tag = payload.get("scene_output_tags", {}).get(scene_id)
+    if not output_tag:
+        raise FileNotFoundError(f"Missing locked final tag for scene: {scene_id}")
+    pipeline_name = payload.get("scene_pipeline_names", {}).get(scene_id, payload.get("pipeline_name", "phase2_real"))
+    return {"pipeline_name": pipeline_name, "output_tag": output_tag}
+
+
+def _resolve_heldout(metrics: dict) -> dict:
+    return metrics.get("heldout_full_frame") or metrics.get("heldout") or {}
+
+
+def build_private_compare_report(project_root: Path, scene_id: str, candidate_output_tag: str) -> dict:
+    locked = _load_locked_final_tag(project_root, scene_id)
+    candidate_metrics = _load_metrics(project_root, scene_id, PIPELINE_NAME, candidate_output_tag)
+    control_metrics = _load_metrics(project_root, scene_id, locked["pipeline_name"], locked["output_tag"])
+    candidate_heldout = _resolve_heldout(candidate_metrics)
+    control_heldout = _resolve_heldout(control_metrics)
+    decision = passes_metric_gate(control_heldout, candidate_heldout)
+    return {
+        "scene_id": scene_id,
+        "candidate_pipeline_name": PIPELINE_NAME,
+        "candidate_output_tag": candidate_output_tag,
+        "candidate_heldout": candidate_heldout,
+        "locked_pipeline_name": locked["pipeline_name"],
+        "locked_output_tag": locked["output_tag"],
+        "locked_heldout": control_heldout,
+        "decision": {"passed": decision.passed, "reason": decision.reason, "deltas": decision.deltas},
+        "promotion_policy_entry": {"pipeline_name": PIPELINE_NAME, "output_tag": candidate_output_tag} if decision.passed else None,
+    }
+
+
 def render_compare_markdown(report: dict) -> str:
     if "candidate_target" not in report:
         return "# Big3DGS Gate Compare\n\n- decision: reject\n- reason: missing_public_baseline\n"
@@ -192,4 +226,15 @@ def run_big3dgs_gate(
         report_root = report_path.parent
         write_json(report_root / "compare_report.json", compare_report)
         write_text(report_root / "compare_report.md", render_compare_markdown(compare_report))
+    else:
+        try:
+            private_compare_report = build_private_compare_report(project_root, scene_id, output_tag)
+        except FileNotFoundError:
+            private_compare_report = {
+                "scene_id": scene_id,
+                "candidate_output_tag": output_tag,
+                "decision": {"passed": False, "reason": "missing_locked_baseline", "deltas": {}},
+                "promotion_policy_entry": None,
+            }
+        write_json(report_path.parent / "private_compare_report.json", private_compare_report)
     return report_path
