@@ -6,6 +6,7 @@ import zipfile
 from pathlib import Path
 
 from .common.layout import default_nerfstudio_python, pipeline_root, runs_root, vai_nvs_data_root
+from .pipelines.big3dgs_gate.runner import run_big3dgs_gate
 from .pipelines.phase1_real.prepare_env_gsplat import prepare_phase1_real_env
 from .pipelines.phase1_real.runner_splatfacto import run_phase1_real
 from .pipelines.phase2_real.runner_splatfacto import run_phase2_real
@@ -21,7 +22,7 @@ from .common.io import write_json, write_text
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="BTS NVS pipelines")
-    parser.add_argument("command", choices=["bootstrap-sample", "phase1", "import-colmap", "import-vai-scene", "rewrite-splits", "phase1-real", "phase1-real-prepare", "phase2-real", "phase2-real-roi-stageb", "phase3-finalize", "package-submission", "artifact-cleanup"])
+    parser.add_argument("command", choices=["bootstrap-sample", "phase1", "import-colmap", "import-vai-scene", "rewrite-splits", "phase1-real", "phase1-real-prepare", "phase2-real", "phase2-real-roi-stageb", "phase3-finalize", "package-submission", "artifact-cleanup", "big3dgs-gate"])
     parser.add_argument("--project-root", default=".")
     parser.add_argument("--source-scene")
     parser.add_argument("--scene-id")
@@ -34,6 +35,16 @@ def main() -> None:
     parser.add_argument("--max-jobs", type=int)
     parser.add_argument("--skip-train", action="store_true")
     parser.add_argument("--skip-prepare", action="store_true")
+    parser.add_argument(
+        "--gate-name",
+        default="local-smoke",
+        choices=["local-smoke", "a5000-smoke", "public-proof", "private-focus", "validate-only"],
+    )
+    parser.add_argument(
+        "--gate-profile",
+        default="local-4060-big-smoke",
+        choices=["local-4060-big-smoke", "a5000-big"],
+    )
     parser.add_argument("--phase2-profile", default="aa", choices=["aa", "aa-bilateral", "aa-no-mask"])
     parser.add_argument("--baseline-output-tag", default="phase1-real-qfix-10k")
     parser.add_argument("--base-output-tag")
@@ -141,6 +152,21 @@ def main() -> None:
             final_dir_name=args.final_dir,
             skip_missing_scenes=args.skip_missing_scenes,
             clean_final_scene=args.clean_final_scene,
+        )
+        return
+    if args.command == "big3dgs-gate":
+        if not args.scene_id:
+            raise SystemExit("--scene-id is required for big3dgs-gate")
+        run_big3dgs_gate(
+            project_root=project_root,
+            scene_id=args.scene_id,
+            gate_name=args.gate_name,
+            profile_name=args.gate_profile,
+            output_tag=args.output_tag,
+            ns_python=Path(args.ns_python).resolve() if args.ns_python else default_nerfstudio_python(),
+            max_num_iterations=args.max_num_iterations,
+            skip_train=args.skip_train,
+            skip_prepare=args.skip_prepare,
         )
         return
     if args.command == "package-submission":
