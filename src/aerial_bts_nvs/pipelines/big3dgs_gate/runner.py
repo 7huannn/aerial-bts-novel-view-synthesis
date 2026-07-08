@@ -49,6 +49,14 @@ def _enforce_gate_rules(project_root: Path, scene_id: str, gate_name: str, outpu
         raise RuntimeError("private-focus requires a ready public-proof gate report first")
 
 
+def _is_validate_only_stub_run(run_root: Path) -> bool:
+    if not run_root.exists():
+        return False
+    allowed = {"00_profile_discovery", "04_gate_report"}
+    entries = {path.name for path in run_root.iterdir()}
+    return bool(entries) and entries.issubset(allowed)
+
+
 def _load_metrics(project_root: Path, scene_id: str, pipeline_name: str, output_tag: str) -> dict:
     metrics_path = pipeline_root(project_root, scene_id, pipeline_name, output_tag) / "03_render_eval/validation/render_metrics.json"
     return read_json(metrics_path)["metrics"]
@@ -157,7 +165,7 @@ def run_big3dgs_gate(
     _enforce_gate_rules(project_root, scene_id, gate_name, output_tag, max_num_iterations)
 
     run_root = pipeline_root(project_root, scene_id, PIPELINE_NAME, output_tag)
-    if gate_name in REAL_GATES and run_root.exists():
+    if gate_name in REAL_GATES and run_root.exists() and not _is_validate_only_stub_run(run_root):
         raise FileExistsError(f"Run root already exists for output_tag={output_tag}: {run_root}")
 
     manifest_path = processed_data_root(project_root) / scene_id / "manifest.json"

@@ -389,6 +389,52 @@ class Big3DGSGateRunnerTest(unittest.TestCase):
                     skip_prepare=True,
                 )
 
+    def test_runner_allows_real_gate_after_validate_only_stub(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output_tag = "phase2-local-big-smoke-1k"
+            run_root = root / f"outputs/runs/hcm0031_public/big3dgs_gate/{output_tag}"
+            self._write_manifest(root)
+
+            validate_report = run_big3dgs_gate(
+                project_root=root,
+                scene_id="hcm0031_public",
+                gate_name="validate-only",
+                profile_name="local-4060-big-smoke",
+                output_tag=output_tag,
+                ns_python=Path("/tmp/python"),
+                max_num_iterations=1000,
+                skip_train=True,
+                skip_prepare=True,
+            )
+            self.assertEqual(json.loads(validate_report.read_text(encoding="utf-8"))["status"], "invalid")
+
+            def fake_pipeline(**kwargs):
+                self._write_run_artifacts(run_root)
+
+            with patch(
+                "aerial_bts_nvs.pipelines.big3dgs_gate.runner.run_splatfacto_pipeline",
+                side_effect=fake_pipeline,
+            ) as pipeline:
+                report_path = run_big3dgs_gate(
+                    project_root=root,
+                    scene_id="hcm0031_public",
+                    gate_name="local-smoke",
+                    profile_name="local-4060-big-smoke",
+                    output_tag=output_tag,
+                    ns_python=Path("/tmp/python"),
+                    max_num_iterations=1000,
+                    skip_train=False,
+                    skip_prepare=True,
+                )
+
+            self.assertEqual(pipeline.call_count, 1)
+            self.assertEqual(json.loads(report_path.read_text(encoding="utf-8"))["gate_name"], "local-smoke")
+
+    def test_runner_rejects_reused_output_tag_after_real_artifacts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_manifest(root)
             run_root = root / "outputs/runs/hcm0031_public/big3dgs_gate/phase2-local-big-smoke-1k"
             run_root.mkdir(parents=True)
             with self.assertRaises(FileExistsError):
@@ -403,7 +449,6 @@ class Big3DGSGateRunnerTest(unittest.TestCase):
                     skip_train=False,
                     skip_prepare=True,
                 )
-
 
 if __name__ == "__main__":
     unittest.main()
