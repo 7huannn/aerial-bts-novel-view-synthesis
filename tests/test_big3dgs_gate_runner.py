@@ -12,11 +12,11 @@ from aerial_bts_nvs.pipelines.big3dgs_gate.runner import run_big3dgs_gate
 
 
 class Big3DGSGateRunnerTest(unittest.TestCase):
-    def _write_manifest(self, root: Path, *, stage_d: bool = True) -> None:
-        scene_root = root / "outputs/processed/hcm0031_public"
+    def _write_manifest(self, root: Path, scene_id: str = "hcm0031_public", *, stage_d: bool = True) -> None:
+        scene_root = root / f"outputs/processed/{scene_id}"
         scene_root.mkdir(parents=True)
         payload = {
-            "scene_id": "hcm0031_public",
+            "scene_id": scene_id,
             "frames": [
                 {"frame_id": "train_001", "split": "train", "width": 4, "height": 3},
                 {"frame_id": "heldout_001", "split": "heldout", "width": 4, "height": 3},
@@ -51,6 +51,14 @@ class Big3DGSGateRunnerTest(unittest.TestCase):
         metrics_root.mkdir(parents=True)
         (metrics_root / "render_metrics.json").write_text(
             json.dumps({"metrics": {"target": {"psnr": 21.0, "ssim": 0.92, "lpips_proxy": 0.03}}}),
+            encoding="utf-8",
+        )
+
+    def _write_ready_gate_report(self, root: Path, scene_id: str, output_tag: str, gate_name: str) -> None:
+        report_root = root / f"outputs/runs/{scene_id}/big3dgs_gate/{output_tag}/04_gate_report"
+        report_root.mkdir(parents=True)
+        (report_root / "gate_report.json").write_text(
+            json.dumps({"status": "ready", "gate_name": gate_name, "scene_id": scene_id}),
             encoding="utf-8",
         )
 
@@ -189,6 +197,129 @@ class Big3DGSGateRunnerTest(unittest.TestCase):
                         skip_prepare=True,
                     )
             pipeline.assert_not_called()
+
+    def test_runner_enforces_gate_sequence(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_manifest(root)
+
+            with self.assertRaises(RuntimeError):
+                run_big3dgs_gate(
+                    project_root=root,
+                    scene_id="hcm0031_public",
+                    gate_name="a5000-smoke",
+                    profile_name="a5000-big",
+                    output_tag="phase2-a5000-big-1k",
+                    ns_python=Path("/tmp/python"),
+                    max_num_iterations=1000,
+                    skip_train=False,
+                    skip_prepare=True,
+                )
+
+            self._write_ready_gate_report(root, "hcm0031_public", "phase2-local-big-smoke-1k", "local-smoke")
+            with self.assertRaises(RuntimeError):
+                run_big3dgs_gate(
+                    project_root=root,
+                    scene_id="hcm0031_public",
+                    gate_name="public-proof",
+                    profile_name="a5000-big",
+                    output_tag="phase2-a5000-big-30k",
+                    ns_python=Path("/tmp/python"),
+                    max_num_iterations=30000,
+                    skip_train=False,
+                    skip_prepare=True,
+                )
+
+            self._write_manifest(root, "private_scene")
+            with self.assertRaises(RuntimeError):
+                run_big3dgs_gate(
+                    project_root=root,
+                    scene_id="private_scene",
+                    gate_name="private-focus",
+                    profile_name="a5000-big",
+                    output_tag="phase2-a5000-private-30k",
+                    ns_python=Path("/tmp/python"),
+                    max_num_iterations=30000,
+                    skip_train=False,
+                    skip_prepare=True,
+                )
+
+    def test_runner_enforces_scene_budget_and_skip_train_rules(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_manifest(root)
+
+            with self.assertRaises(ValueError):
+                run_big3dgs_gate(
+                    project_root=root,
+                    scene_id="wrong_scene",
+                    gate_name="local-smoke",
+                    profile_name="local-4060-big-smoke",
+                    output_tag="phase2-local-big-smoke-1k",
+                    ns_python=Path("/tmp/python"),
+                    max_num_iterations=1000,
+                    skip_train=False,
+                    skip_prepare=True,
+                )
+
+            with self.assertRaises(ValueError):
+                run_big3dgs_gate(
+                    project_root=root,
+                    scene_id="hcm0031_public",
+                    gate_name="local-smoke",
+                    profile_name="local-4060-big-smoke",
+                    output_tag="phase2-local-big-smoke-500",
+                    ns_python=Path("/tmp/python"),
+                    max_num_iterations=500,
+                    skip_train=False,
+                    skip_prepare=True,
+                )
+
+            with self.assertRaises(ValueError):
+                run_big3dgs_gate(
+                    project_root=root,
+                    scene_id="hcm0031_public",
+                    gate_name="local-smoke",
+                    profile_name="local-4060-big-smoke",
+                    output_tag="phase2-local-big-smoke-1k",
+                    ns_python=Path("/tmp/python"),
+                    max_num_iterations=1000,
+                    skip_train=True,
+                    skip_prepare=True,
+                )
+
+    def test_runner_rejects_reserved_or_reused_output_tags(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_manifest(root)
+
+            with self.assertRaises(ValueError):
+                run_big3dgs_gate(
+                    project_root=root,
+                    scene_id="hcm0031_public",
+                    gate_name="local-smoke",
+                    profile_name="local-4060-big-smoke",
+                    output_tag="phase2-aa-30k",
+                    ns_python=Path("/tmp/python"),
+                    max_num_iterations=1000,
+                    skip_train=False,
+                    skip_prepare=True,
+                )
+
+            run_root = root / "outputs/runs/hcm0031_public/big3dgs_gate/phase2-local-big-smoke-1k"
+            run_root.mkdir(parents=True)
+            with self.assertRaises(FileExistsError):
+                run_big3dgs_gate(
+                    project_root=root,
+                    scene_id="hcm0031_public",
+                    gate_name="local-smoke",
+                    profile_name="local-4060-big-smoke",
+                    output_tag="phase2-local-big-smoke-1k",
+                    ns_python=Path("/tmp/python"),
+                    max_num_iterations=1000,
+                    skip_train=False,
+                    skip_prepare=True,
+                )
 
 
 if __name__ == "__main__":

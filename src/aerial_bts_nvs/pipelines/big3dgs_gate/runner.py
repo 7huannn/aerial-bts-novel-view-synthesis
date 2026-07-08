@@ -13,6 +13,40 @@ PIPELINE_NAME = "big3dgs_gate"
 PROJECT_NAME = "big3dgs-gate"
 REAL_GATES = {"local-smoke", "a5000-smoke", "public-proof", "private-focus"}
 ALL_GATES = REAL_GATES | {"validate-only"}
+PUBLIC_SCENE_ID = "hcm0031_public"
+SMOKE_MIN_ITERATIONS = 1000
+SMOKE_MAX_ITERATIONS = 2000
+
+
+def _find_ready_gate_report(project_root: Path, scene_id: str, gate_name: str) -> Path | None:
+    reports_root = project_root / "outputs" / "runs" / scene_id / PIPELINE_NAME
+    if not reports_root.exists():
+        return None
+    for report_path in sorted(reports_root.glob("*/04_gate_report/gate_report.json")):
+        report = read_json(report_path)
+        if report.get("gate_name") == gate_name and report.get("status") == "ready":
+            return report_path
+    return None
+
+
+def _enforce_gate_rules(project_root: Path, scene_id: str, gate_name: str, output_tag: str, max_num_iterations: int) -> None:
+    if output_tag.startswith("phase2-aa-"):
+        raise ValueError("output_tag must not reuse reserved baseline tags")
+    if gate_name in {"local-smoke", "a5000-smoke", "public-proof"} and scene_id != PUBLIC_SCENE_ID:
+        raise ValueError(f"{gate_name} requires scene_id={PUBLIC_SCENE_ID}")
+    if gate_name in {"local-smoke", "a5000-smoke"} and not (
+        SMOKE_MIN_ITERATIONS <= max_num_iterations <= SMOKE_MAX_ITERATIONS
+    ):
+        raise ValueError("smoke gates require 1000-2000 iterations")
+    if gate_name == "a5000-smoke" and _find_ready_gate_report(project_root, PUBLIC_SCENE_ID, "local-smoke") is None:
+        raise RuntimeError("a5000-smoke requires a ready local-smoke gate report first")
+    if gate_name == "public-proof":
+        if _find_ready_gate_report(project_root, PUBLIC_SCENE_ID, "local-smoke") is None:
+            raise RuntimeError("public-proof requires a ready local-smoke gate report first")
+        if _find_ready_gate_report(project_root, PUBLIC_SCENE_ID, "a5000-smoke") is None:
+            raise RuntimeError("public-proof requires a ready a5000-smoke gate report first")
+    if gate_name == "private-focus" and _find_ready_gate_report(project_root, PUBLIC_SCENE_ID, "public-proof") is None:
+        raise RuntimeError("private-focus requires a ready public-proof gate report first")
 
 
 def run_big3dgs_gate(
@@ -28,12 +62,19 @@ def run_big3dgs_gate(
 ) -> Path:
     if gate_name not in ALL_GATES:
         raise ValueError(f"Unknown big3dgs gate: {gate_name}")
+    if gate_name in REAL_GATES and skip_train:
+        raise ValueError("skip_train is only allowed for validate-only")
 
     profile = build_gate_profile(profile_name, max_num_iterations=max_num_iterations, output_tag=output_tag)
     if gate_name == "local-smoke" and profile.hardware_profile != "4060-laptop":
         raise ValueError("local-smoke requires the 4060-laptop profile")
     if gate_name in {"a5000-smoke", "public-proof", "private-focus"} and profile.hardware_profile != "a5000-24gb":
         raise ValueError(f"{gate_name} requires the a5000-24gb profile")
+    _enforce_gate_rules(project_root, scene_id, gate_name, output_tag, max_num_iterations)
+
+    run_root = pipeline_root(project_root, scene_id, PIPELINE_NAME, output_tag)
+    if gate_name in REAL_GATES and run_root.exists():
+        raise FileExistsError(f"Run root already exists for output_tag={output_tag}: {run_root}")
 
     manifest_path = processed_data_root(project_root) / scene_id / "manifest.json"
     if not manifest_path.exists():
@@ -72,7 +113,6 @@ def run_big3dgs_gate(
             comparison_ref=None,
         )
 
-    run_root = pipeline_root(project_root, scene_id, PIPELINE_NAME, output_tag)
     render_validation = validate_render_outputs(manifest_path, run_root / "03_render_eval/renders")
     artifact_validation = validate_run_artifacts(run_root)
     status = "ready" if render_validation["status"] == artifact_validation["status"] == "ready" else "invalid"
