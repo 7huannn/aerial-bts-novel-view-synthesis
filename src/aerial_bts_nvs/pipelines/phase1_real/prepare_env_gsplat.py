@@ -67,9 +67,12 @@ def prepare_phase1_real_env(
 
 
 def get_safe_profile_settings(safe_profile: str, max_num_iterations: int, max_jobs: int | None) -> dict[str, int | str]:
-    if safe_profile != "4060-laptop":
+    if safe_profile == "4060-laptop":
+        effective_max_jobs = max_jobs if max_jobs is not None else 1
+    elif safe_profile == "a5000-24gb":
+        effective_max_jobs = max_jobs if max_jobs is not None else 4
+    else:
         raise ValueError(f"Unsupported safe profile: {safe_profile}")
-    effective_max_jobs = max_jobs if max_jobs is not None else 1
     eval_off = max_num_iterations + 1 if max_num_iterations > 0 else 1000000
     save_every = max(25, min(100, max_num_iterations)) if max_num_iterations > 0 else 100
     return {
