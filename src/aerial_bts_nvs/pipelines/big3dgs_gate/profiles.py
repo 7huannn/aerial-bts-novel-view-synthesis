@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+REQUIRED_METRICS = ("psnr", "ssim", "lpips_proxy")
+
 
 @dataclass(frozen=True)
 class GateProfile:
@@ -94,6 +96,8 @@ def passes_metric_gate(
         "ssim": float(candidate.get("ssim", 0.0)) - float(control.get("ssim", 0.0)),
         "lpips_proxy": float(candidate.get("lpips_proxy", 1.0)) - float(control.get("lpips_proxy", 1.0)),
     }
+    if any(metric not in control or metric not in candidate for metric in REQUIRED_METRICS):
+        return GateDecision(False, "missing_metric", deltas)
     if deltas["lpips_proxy"] > lpips_worse_limit:
         return GateDecision(False, "lpips_proxy_regression", deltas)
     if deltas["psnr"] >= psnr_win or deltas["ssim"] >= ssim_win:

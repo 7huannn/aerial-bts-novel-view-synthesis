@@ -81,6 +81,24 @@ class Big3DGSGateProfilesTest(unittest.TestCase):
         self.assertFalse(decision.passed)
         self.assertEqual(decision.reason, "no_clear_win")
 
+    def test_metric_gate_rejects_missing_candidate_lpips_proxy(self) -> None:
+        control = {"psnr": 20.0, "ssim": 0.9000, "lpips_proxy": 0.0300}
+        candidate = {"psnr": 20.5, "ssim": 0.9050}
+
+        decision = passes_metric_gate(control, candidate)
+
+        self.assertFalse(decision.passed)
+        self.assertEqual(decision.reason, "missing_metric")
+
+    def test_metric_gate_rejects_missing_control_metric(self) -> None:
+        control = {"ssim": 0.9000, "lpips_proxy": 0.0300}
+        candidate = {"psnr": 20.5, "ssim": 0.9050, "lpips_proxy": 0.0300}
+
+        decision = passes_metric_gate(control, candidate)
+
+        self.assertFalse(decision.passed)
+        self.assertEqual(decision.reason, "missing_metric")
+
 
 if __name__ == "__main__":
     unittest.main()
