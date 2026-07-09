@@ -9,7 +9,7 @@ from .common.layout import default_nerfstudio_python, pipeline_root, runs_root, 
 from .pipelines.big3dgs_gate.runner import run_big3dgs_gate
 from .pipelines.phase1_real.prepare_env_gsplat import prepare_phase1_real_env
 from .pipelines.phase1_real.runner_splatfacto import run_phase1_real
-from .pipelines.phase2_real.runner_splatfacto import run_phase2_real
+from .pipelines.phase2_real.runner_splatfacto import PHASE2_PROFILES, run_phase2_real
 from .pipelines.phase3_final.finalize_submission import run_phase3_finalize
 from .pipelines.roi_finetune.runner import run_phase2_real_roi_stageb
 from .pipelines.scaffold.bootstrap_sample_scene import bootstrap_sample_dataset
@@ -18,6 +18,15 @@ from .pipelines.scaffold.runner import run_phase1
 from .pipelines.scaffold.stage_01_inventory import rewrite_processed_splits
 from scripts.report_artifact_cleanup import build_report, render_markdown
 from .common.io import write_json, write_text
+
+
+def cli_path(value: str | None) -> Path | None:
+    if not value:
+        return None
+    path = Path(value).expanduser()
+    if path.is_absolute():
+        return path
+    return Path.cwd() / path
 
 
 def main() -> None:
@@ -45,7 +54,7 @@ def main() -> None:
         default="local-4060-big-smoke",
         choices=["local-4060-big-smoke", "a5000-big"],
     )
-    parser.add_argument("--phase2-profile", default="aa", choices=["aa", "aa-bilateral", "aa-no-mask"])
+    parser.add_argument("--phase2-profile", default="aa", choices=sorted(PHASE2_PROFILES))
     parser.add_argument("--baseline-output-tag", default="phase1-real-qfix-10k")
     parser.add_argument("--base-output-tag")
     parser.add_argument("--roi-manifest-path", default="optimize/roi_manifest.json")
@@ -81,7 +90,7 @@ def main() -> None:
     if args.command == "phase1-real-prepare":
         prepare_phase1_real_env(
             project_root=project_root,
-            ns_python=Path(args.ns_python).resolve() if args.ns_python else default_nerfstudio_python(),
+            ns_python=cli_path(args.ns_python) if args.ns_python else default_nerfstudio_python(),
             output_tag=args.output_tag,
             safe_profile=args.safe_profile,
             max_jobs=args.max_jobs,
@@ -91,7 +100,7 @@ def main() -> None:
         run_phase1_real(
             project_root=project_root,
             scene_id=args.scene_id,
-            ns_python=Path(args.ns_python).resolve() if args.ns_python else default_nerfstudio_python(),
+            ns_python=cli_path(args.ns_python) if args.ns_python else default_nerfstudio_python(),
             max_num_iterations=args.max_num_iterations,
             output_tag=args.output_tag,
             skip_train=args.skip_train,
@@ -104,7 +113,7 @@ def main() -> None:
         run_phase2_real(
             project_root=project_root,
             scene_id=args.scene_id,
-            ns_python=Path(args.ns_python).resolve() if args.ns_python else default_nerfstudio_python(),
+            ns_python=cli_path(args.ns_python) if args.ns_python else default_nerfstudio_python(),
             max_num_iterations=args.max_num_iterations,
             output_tag=args.output_tag,
             skip_train=args.skip_train,
@@ -126,7 +135,7 @@ def main() -> None:
         run_phase2_real_roi_stageb(
             project_root=project_root,
             scene_id=args.scene_id,
-            ns_python=Path(args.ns_python).resolve() if args.ns_python else default_nerfstudio_python(),
+            ns_python=cli_path(args.ns_python) if args.ns_python else default_nerfstudio_python(),
             additional_iterations=args.max_num_iterations,
             output_tag=args.output_tag,
             skip_train=args.skip_train,
@@ -163,7 +172,7 @@ def main() -> None:
             gate_name=args.gate_name,
             profile_name=args.gate_profile,
             output_tag=args.output_tag,
-            ns_python=Path(args.ns_python).resolve() if args.ns_python else default_nerfstudio_python(),
+            ns_python=cli_path(args.ns_python) if args.ns_python else default_nerfstudio_python(),
             max_num_iterations=args.max_num_iterations,
             skip_train=args.skip_train,
             skip_prepare=args.skip_prepare,

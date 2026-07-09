@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from aerial_bts_nvs.pipelines.splatfacto_runner import build_ns_train_command
+from aerial_bts_nvs.pipelines.splatfacto_runner import build_ns_train_command, ensure_config_dataset_path
 
 
 class SplatfactoRunnerCommandTest(unittest.TestCase):
@@ -42,6 +43,28 @@ class SplatfactoRunnerCommandTest(unittest.TestCase):
             use_masks=False,
         )
         self.assertNotIn("--masks-path", command)
+
+    def test_ensure_config_dataset_path_links_missing_probe_export(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            export_root = root / "fresh-export"
+            export_root.mkdir()
+            stale_root = root / "old-export"
+            config_path = root / "config.yml"
+            config_path.write_text(
+                "\n".join(
+                    [
+                        "      data: !!python/object/apply:pathlib.PosixPath",
+                        "      - /",
+                        *[f"      - {part}" for part in stale_root.parts[1:]],
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            ensure_config_dataset_path(config_path, export_root)
+            self.assertTrue(stale_root.is_symlink())
+            self.assertEqual(stale_root.resolve(), export_root.resolve())
 
 
 if __name__ == "__main__":

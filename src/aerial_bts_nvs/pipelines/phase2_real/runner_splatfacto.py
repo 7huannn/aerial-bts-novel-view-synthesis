@@ -34,6 +34,48 @@ PHASE2_PROFILES = {
         ],
         "use_masks": False,
     },
+    "aa-no-mask-lessdown": {
+        "train_profile": "antialiased-no-mask-lessdown",
+        "extra_train_args": [
+            "--pipeline.model.rasterize-mode",
+            "antialiased",
+            "--pipeline.model.num-downscales",
+            "1",
+            "--pipeline.model.resolution-schedule",
+            "1500",
+        ],
+        "use_masks": False,
+    },
+    "aa-no-mask-fps-lessdown": {
+        "train_profile": "antialiased-no-mask-fps-lessdown",
+        "extra_train_args": [
+            "--pipeline.model.rasterize-mode",
+            "antialiased",
+            "--pipeline.model.num-downscales",
+            "1",
+            "--pipeline.model.resolution-schedule",
+            "1500",
+            "--pipeline.datamanager.train-cameras-sampling-strategy",
+            "fps",
+        ],
+        "use_masks": False,
+    },
+    "aa-no-mask-bilateral-lessdown": {
+        "train_profile": "antialiased-no-mask-bilateral-lessdown",
+        "extra_train_args": [
+            "--pipeline.model.rasterize-mode",
+            "antialiased",
+            "--pipeline.model.num-downscales",
+            "1",
+            "--pipeline.model.resolution-schedule",
+            "1500",
+            "--pipeline.model.use-bilateral-grid",
+            "True",
+            "--pipeline.model.color-corrected-metrics",
+            "True",
+        ],
+        "use_masks": False,
+    },
 }
 
 

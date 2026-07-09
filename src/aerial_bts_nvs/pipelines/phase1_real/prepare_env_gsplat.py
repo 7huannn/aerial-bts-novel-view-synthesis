@@ -87,11 +87,11 @@ def get_safe_profile_settings(safe_profile: str, max_num_iterations: int, max_jo
 
 def build_nerfstudio_env(ns_python: Path, project_root: Path, max_jobs: int) -> dict[str, str]:
     env = os.environ.copy()
-    env_root = ns_python.parent.parent
+    cuda_home = resolve_cuda_home(ns_python)
     env["PATH"] = str(ns_python.parent) + os.pathsep + env.get("PATH", "")
     env["PYTHONPATH"] = str(project_root / "src") + os.pathsep + env.get("PYTHONPATH", "")
     env["MAX_JOBS"] = str(max_jobs)
-    env["CUDA_HOME"] = str(env_root)
+    env["CUDA_HOME"] = str(cuda_home)
     env["BTS_NERFSTUDIO_PYTHON"] = str(ns_python)
     return env
 
@@ -113,7 +113,7 @@ def try_fix_gsplat_manual_link(ns_python: Path, runtime_env: dict[str, str]) -> 
     object_files = sorted(build_dir.glob("*.cuda.o"))
     if len(object_files) < 24:
         return {"applied": False, "reason": f"only {len(object_files)} cuda objects present"}
-    env_root = ns_python.parent.parent
+    cuda_home = resolve_cuda_home(ns_python)
     csrc_root = site_packages / "gsplat" / "cuda" / "csrc"
     ext_cpp = csrc_root / "ext.cpp"
     if not ext_cpp.exists():
@@ -137,13 +137,13 @@ def try_fix_gsplat_manual_link(ns_python: Path, runtime_env: dict[str, str]) -> 
             "-isystem",
             str(site_packages / "torch" / "include" / "torch" / "csrc" / "api" / "include"),
             "-isystem",
-            str(env_root / "include"),
+            str(cuda_home / "include"),
             "-isystem",
             str(env_root / "include" / py_tag),
             "-isystem",
-            str(env_root / "targets" / "x86_64-linux" / "include"),
+            str(cuda_home / "targets" / "x86_64-linux" / "include"),
             "-isystem",
-            str(env_root / "targets" / "x86_64-linux" / "include" / "cccl"),
+            str(cuda_home / "targets" / "x86_64-linux" / "include" / "cccl"),
             "-fPIC",
             "-std=c++20",
             "-O3",
@@ -170,7 +170,7 @@ def try_fix_gsplat_manual_link(ns_python: Path, runtime_env: dict[str, str]) -> 
             "-ltorch_cuda",
             "-ltorch",
             "-ltorch_python",
-            "-L" + str(env_root / "lib"),
+            "-L" + str(cuda_home / "lib64"),
             "-lcudart",
             "-o",
             str(so_path),
@@ -188,6 +188,16 @@ def try_fix_gsplat_manual_link(ns_python: Path, runtime_env: dict[str, str]) -> 
 def query_python_value(ns_python: Path, runtime_env: dict[str, str], code: str) -> str:
     result = subprocess.run([str(ns_python), "-c", code], env=runtime_env, text=True, capture_output=True, check=True)
     return result.stdout.strip()
+
+
+def resolve_cuda_home(ns_python: Path) -> Path:
+    cuda_home = os.environ.get("CUDA_HOME")
+    if cuda_home:
+        return Path(cuda_home).resolve()
+    for candidate in (Path("/usr/local/cuda"), Path("/usr/local/cuda-12.8")):
+        if candidate.exists():
+            return candidate
+    return ns_python.parent.parent
 
 
 def shell_quote(value: str) -> str:

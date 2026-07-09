@@ -99,6 +99,7 @@ def run_splatfacto_pipeline(
             subprocess.run(training_command, check=True, cwd=project_root, env=runtime_env)
 
         config_path = find_single_file(train_output_root, "config.yml")
+        ensure_config_dataset_path(config_path, export_root)
         log_pipeline_progress(pipeline_name, manifest["scene_id"], "3/3 render-eval")
         subprocess.run(
             [
@@ -380,3 +381,29 @@ def find_single_file(root: Path, name: str) -> Path:
         raise FileNotFoundError(f"Could not find {name} under {root}")
     matches.sort(key=lambda path: path.stat().st_mtime, reverse=True)
     return matches[0]
+
+
+def ensure_config_dataset_path(config_path: Path, export_root: Path) -> None:
+    configured_root = read_config_dataset_path(config_path)
+    if configured_root is None or configured_root.exists() or not export_root.exists():
+        return
+    if configured_root.is_symlink():
+        configured_root.unlink()
+    configured_root.parent.mkdir(parents=True, exist_ok=True)
+    # ponytail: old probe configs may point at a deleted export; link them to the current export root.
+    configured_root.symlink_to(export_root.resolve(), target_is_directory=True)
+
+
+def read_config_dataset_path(config_path: Path) -> Path | None:
+    lines = config_path.read_text(encoding="utf-8").splitlines()
+    for index, line in enumerate(lines):
+        if line.strip() != "data: !!python/object/apply:pathlib.PosixPath":
+            continue
+        parts: list[str] = []
+        for part_line in lines[index + 1 :]:
+            if not part_line.startswith("      - "):
+                break
+            parts.append(part_line.removeprefix("      - "))
+        if parts:
+            return Path(*parts)
+    return None
