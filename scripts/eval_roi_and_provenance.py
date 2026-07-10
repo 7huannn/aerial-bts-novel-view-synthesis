@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -125,13 +126,46 @@ def git_state(project_root: Path) -> tuple[str | None, bool | None]:
         return None, None
 
 
+def discover_config_path(run_root: Path) -> Path | None:
+    candidates = sorted((run_root / "02_train_splatfacto").rglob("config.yml"))
+    legacy = run_root / "02_train" / "config.yml"
+    if candidates:
+        return candidates[-1]
+    return legacy if legacy.exists() else None
+
+
 def discover_checkpoint_step(run_root: Path) -> int | None:
-    config_path = run_root / "02_train" / "config.yml"
-    if not config_path.exists():
+    candidates = sorted((run_root / "02_train_splatfacto").rglob("step-*.ckpt"))
+    if not candidates:
         return None
-    text = config_path.read_text(encoding="utf-8")
-    match = re.search(r"step-(\d+)\.ckpt", text)
+    match = re.search(r"step-(\d+)\.ckpt", candidates[-1].name)
     return int(match.group(1)) if match else None
+
+
+def discover_phase2_profile(run_root: Path, policy: dict, scene_id: str, output_tag: str) -> str:
+    cards = sorted((run_root / "03_render_eval" / "reports").glob("*experiment_card.md"))
+    for card in cards:
+        for line in card.read_text(encoding="utf-8").splitlines():
+            if line.startswith("- profile:"):
+                return line.split(":", 1)[1].strip()
+    config_path = discover_config_path(run_root)
+    if config_path is not None:
+        match = re.search(r"^method_name:\s*(\S+)", config_path.read_text(encoding="utf-8"), re.MULTILINE)
+        if match:
+            return match.group(1)
+    policy_scene = policy.get("scenes", {}).get(scene_id, {})
+    if policy_scene.get("output_tag") == output_tag:
+        return policy_scene.get("phase2_profile", "unknown")
+    return "unknown"
+
+
+def image_set_sha256(render_root: Path) -> str:
+    images = sorted(path for path in render_root.iterdir() if path.suffix.lower() in IMAGE_SUFFIXES)
+    digest = hashlib.sha256()
+    for path in images:
+        digest.update(path.name.encode("utf-8"))
+        digest.update(sha256_file(path).encode("ascii"))
+    return digest.hexdigest()
 
 
 def build_provenance_payload(
@@ -144,6 +178,7 @@ def build_provenance_payload(
     scene_manifest_path: Path,
     run_root: Path,
     render_root: Path,
+    heldout_render_root: Path,
 ) -> dict:
     target_images = sorted(
         path for path in render_root.iterdir() if path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES
@@ -156,21 +191,24 @@ def build_provenance_payload(
     with Image.open(first) as first_image:
         width, height = first_image.size
     git_commit, git_dirty = git_state(project_root)
+    config_path = discover_config_path(run_root)
     payload = {
         "scene_id": scene_id,
         "submission_scene_name": Path(manifest["source_scene"]).name,
         "pipeline_name": pipeline_name,
         "output_tag": output_tag,
-        "phase2_profile": policy.get("scenes", {}).get(scene_id, {}).get("phase2_profile"),
+        "phase2_profile": discover_phase2_profile(run_root, policy, scene_id, output_tag),
         "run_root": str(run_root),
         "render_root": str(render_root.parent),
-        "config_path": str(run_root / "02_train" / "config.yml"),
+        "config_path": str(config_path) if config_path is not None else None,
         "target_render_root": str(render_root),
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "git_commit": git_commit,
         "git_dirty": git_dirty,
         "checkpoint_step": discover_checkpoint_step(run_root),
         "num_target_images": len(target_images),
+        "heldout_render_root": str(heldout_render_root),
+        "heldout_render_set_sha256": image_set_sha256(heldout_render_root),
         "image_size": [width, height],
         "sample_hashes": {
             "first": {"name": first.name, "sha256": sha256_file(first)},
@@ -183,13 +221,28 @@ def build_provenance_payload(
     return payload
 
 
-def load_existing_quality_lab(run_root: Path) -> dict | None:
+def load_existing_quality_lab(
+    run_root: Path,
+    output_tag: str,
+    heldout_render_root: Path,
+    roi_manifest_path: Path,
+) -> dict | None:
     quality_root = run_root / "quality_lab"
     roi_metrics_path = quality_root / "roi_metrics.json"
     provenance_path = quality_root / "provenance.json"
     if not (roi_metrics_path.exists() and provenance_path.exists()):
         return None
-    payload = read_json(provenance_path) | read_json(roi_metrics_path)
+    provenance = read_json(provenance_path)
+    roi_metrics = read_json(roi_metrics_path)
+    if provenance.get("output_tag") != output_tag:
+        return None
+    if provenance.get("heldout_render_root") != str(heldout_render_root):
+        return None
+    if provenance.get("heldout_render_set_sha256") != image_set_sha256(heldout_render_root):
+        return None
+    if roi_metrics.get("roi_manifest_sha256") != sha256_file(roi_manifest_path):
+        return None
+    payload = provenance | roi_metrics
     payload.setdefault(
         "metric_sources",
         {
@@ -351,11 +404,16 @@ def evaluate_single_run(
     scene_manifest_path = scene_root / "manifest.json"
     manifest = read_json(scene_manifest_path)
     run_root = pipeline_root(project_root, scene_id, pipeline_name, output_tag)
-    existing_quality_lab = load_existing_quality_lab(run_root)
+    heldout_render_root = run_root / "03_render_eval" / "renders" / "heldout"
+    existing_quality_lab = load_existing_quality_lab(
+        run_root,
+        output_tag,
+        heldout_render_root,
+        roi_manifest_path,
+    )
     if existing_quality_lab is not None:
         return existing_quality_lab
     validation_metrics_path = run_root / "03_render_eval" / "validation" / "render_metrics.json"
-    heldout_render_root = run_root / "03_render_eval" / "renders" / "heldout"
     target_render_root = run_root / "03_render_eval" / "renders" / "target"
     provenance = build_provenance_payload(
         project_root,
@@ -367,10 +425,12 @@ def evaluate_single_run(
         scene_manifest_path,
         run_root,
         target_render_root,
+        heldout_render_root,
     )
     validation_payload = read_json(validation_metrics_path)
     roi_items = []
     full_frame_items = []
+    masked_items = []
     per_frame = []
     roi_strips = []
     quality_root = run_root / "quality_lab"
@@ -388,11 +448,18 @@ def evaluate_single_run(
         gt_crop = crop_rgb(gt, roi)
         pred_crop = crop_rgb(pred, roi)
         mask_crop = crop_gray(mask, roi)
-        full_frame_metric = compare_images_with_optional_metrics(gt, pred, mask, metric_context)
+        masked_metric = compare_images_with_optional_metrics(gt, pred, mask, metric_context)
+        full_frame_metric = compare_images_with_optional_metrics(
+            gt,
+            pred,
+            np.full(gt.shape[:2], 255, dtype=np.uint8),
+            metric_context,
+        )
         metric = compare_images_with_optional_metrics(gt_crop, pred_crop, mask_crop, metric_context)
         artifacts = write_roi_crop_artifacts(quality_root, frame["frame_id"], gt_crop, pred_crop)
         roi_items.append(metric)
         full_frame_items.append(full_frame_metric)
+        masked_items.append(masked_metric)
         roi_strips.append(np.concatenate([gt_crop, pred_crop], axis=1))
         per_frame.append(
             {
@@ -411,10 +478,12 @@ def evaluate_single_run(
         "frame_count_with_roi": len(per_frame),
         "heldout_full_frame": resolve_heldout_full_frame_metrics(validation_payload),
         "heldout_full_frame_eval": reduce_metrics(full_frame_items),
+        "heldout_masked_eval": reduce_metrics(masked_items),
         "heldout_roi": reduce_metrics(roi_items),
         "per_frame": per_frame,
         "metric_sources": metric_context["metric_sources"],
         "roi_manifest_path": str(roi_manifest_path),
+        "roi_manifest_sha256": sha256_file(roi_manifest_path),
         "roi_montage_path": roi_montage_path,
     }
     roi_metrics["verdict"] = build_single_run_verdict(roi_metrics["metric_sources"])

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import math
 import random
 from dataclasses import dataclass, field
@@ -16,10 +17,232 @@ from nerfstudio.data.dataparsers.colmap_dataparser import ColmapDataParserConfig
 from nerfstudio.engine.callbacks import TrainingCallback, TrainingCallbackAttributes, TrainingCallbackLocation
 from nerfstudio.engine.optimizers import AdamOptimizerConfig
 from nerfstudio.engine.schedulers import ExponentialDecaySchedulerConfig
-from nerfstudio.engine.trainer import TrainerConfig
+from nerfstudio.engine.trainer import Trainer, TrainerConfig
 from nerfstudio.models.splatfacto import SplatfactoModel, SplatfactoModelConfig
 from nerfstudio.pipelines.base_pipeline import VanillaPipelineConfig
 from nerfstudio.plugins.types import MethodSpecification
+
+
+MODEL_ONLY_REFINEMENT = "model-only-refinement"
+REFINEMENT_LRS = {
+    "means": 1.6e-5,
+    "features_dc": 2.5e-4,
+    "features_rest": 1.25e-5,
+    "opacities": 5e-3,
+    "scales": 5e-4,
+    "quats": 1e-4,
+    "camera_opt": 1e-5,
+    "bilateral_grid": 2e-4,
+}
+TRACKED_GAUSSIAN_GROUPS = {"means", "scales", "opacities", "features_dc", "features_rest"}
+
+
+def tensor_sha256(tensor: torch.Tensor) -> str:
+    value = tensor.detach().cpu().contiguous()
+    return hashlib.sha256(value.numpy().tobytes()).hexdigest()
+
+
+def pipeline_state_sha256(state: dict[str, Any]) -> str:
+    digest = hashlib.sha256()
+    for name, value in sorted(state.items()):
+        if not torch.is_tensor(value):
+            continue
+        digest.update(name.encode("utf-8"))
+        digest.update(str(value.dtype).encode("ascii"))
+        digest.update(str(tuple(value.shape)).encode("ascii"))
+        digest.update(value.detach().cpu().contiguous().numpy().tobytes())
+    return digest.hexdigest()
+
+
+def summarize_checkpoint_training_state(checkpoint: dict[str, Any]) -> dict[str, Any]:
+    optimizers = {}
+    for name, state in checkpoint.get("optimizers", {}).items():
+        steps = []
+        for item in state.get("state", {}).values():
+            step = item.get("step")
+            if step is not None:
+                steps.append(float(step.item()) if torch.is_tensor(step) else float(step))
+        optimizers[name] = {
+            "learning_rates": [float(group["lr"]) for group in state.get("param_groups", [])],
+            "parameter_tensor_count": sum(len(group.get("params", [])) for group in state.get("param_groups", [])),
+            "optimizer_state_items": len(state.get("state", {})),
+            "optimizer_step_min": min(steps) if steps else None,
+            "optimizer_step_max": max(steps) if steps else None,
+        }
+    schedulers = {
+        name: {
+            "last_epoch": state.get("last_epoch"),
+            "step_count": state.get("_step_count"),
+            "last_lr": [float(value) for value in state.get("_last_lr", [])],
+        }
+        for name, state in checkpoint.get("schedulers", {}).items()
+    }
+    return {
+        "optimizers": optimizers,
+        "schedulers": schedulers,
+        "grad_scaler": checkpoint.get("scalers", {}),
+    }
+
+
+@dataclass
+class BreakoutRoiJointTrainerConfig(TrainerConfig):
+    _target: Type = field(default_factory=lambda: BreakoutRoiJointTrainer)
+    checkpoint_load_mode: str = MODEL_ONLY_REFINEMENT
+
+
+class BreakoutRoiJointTrainer(Trainer):
+    """Load mature model weights, then bind fresh refinement optimizers to the loaded parameters."""
+
+    config: BreakoutRoiJointTrainerConfig
+
+    def __init__(self, *args, **kwargs):
+        self._refinement_update_evidence: dict[str, Any] = {}
+        self._optimizer_snapshots: dict[tuple[int, str], list[torch.Tensor]] = {}
+        super().__init__(*args, **kwargs)
+
+    def _load_checkpoint(self) -> None:
+        if self.config.checkpoint_load_mode != MODEL_ONLY_REFINEMENT:
+            raise RuntimeError(
+                f"breakout-roi-joint-v1 requires checkpoint_load_mode={MODEL_ONLY_REFINEMENT}"
+            )
+        checkpoint_path = self.config.load_checkpoint
+        if checkpoint_path is None:
+            raise RuntimeError("model-only refinement requires --load-checkpoint")
+        checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+        source_pipeline_hash = pipeline_state_sha256(checkpoint["pipeline"])
+        self.pipeline.load_pipeline(checkpoint["pipeline"], checkpoint["step"])
+
+        # Splatfacto replaces Gaussian Parameter objects while loading. Rebuild here so
+        # optimizers reference the loaded model rather than discarded initialization tensors.
+        self.optimizers = self.setup_optimizers()
+        self._start_step = 0
+        loaded_pipeline_hash = pipeline_state_sha256(self.pipeline.state_dict())
+        self._refinement_update_evidence = {
+            "checkpoint_load_mode": self.config.checkpoint_load_mode,
+            "source_checkpoint_step": int(checkpoint["step"]),
+            "source_pipeline_state_sha256": source_pipeline_hash,
+            "loaded_pipeline_state_sha256": loaded_pipeline_hash,
+            "model_weights_loaded_exactly": source_pipeline_hash == loaded_pipeline_hash,
+            "source_training_state_restored": False,
+            "source_checkpoint_training_state": summarize_checkpoint_training_state(checkpoint),
+            "optimizer_stages": {
+                "immediately_after_checkpoint_load": self._summarize_all_groups(),
+                "before_first_optimizer_step": {},
+                "after_first_optimizer_step": {},
+                "after_10_steps": {},
+            },
+            "initial_parameter_hashes": self._tracked_parameter_hashes(),
+        }
+        self._register_optimizer_evidence_hooks()
+
+    def _group_parameters(self, optimizer: torch.optim.Optimizer) -> list[torch.Tensor]:
+        return [param for group in optimizer.param_groups for param in group["params"]]
+
+    def _summarize_group(self, name: str) -> dict[str, Any]:
+        optimizer = self.optimizers.optimizers[name]
+        params = self._group_parameters(optimizer)
+        grads = [param.grad for param in params if param.grad is not None]
+        active_ids = {id(param) for param in self.pipeline.get_param_groups().get(name, [])}
+        optimizer_ids = {id(param) for param in params}
+        scheduler = self.optimizers.schedulers.get(name)
+        return {
+            "learning_rates": [float(group["lr"]) for group in optimizer.param_groups],
+            "scheduler_last_epoch": getattr(scheduler, "last_epoch", None),
+            "scheduler_step_count": getattr(scheduler, "_step_count", None),
+            "parameter_tensor_count": len(params),
+            "parameter_element_count": sum(param.numel() for param in params),
+            "trainable_tensor_count": sum(param.requires_grad for param in params),
+            "trainable_element_count": sum(param.numel() for param in params if param.requires_grad),
+            "nonzero_gradient_tensor_count": sum(bool(torch.count_nonzero(grad).item()) for grad in grads),
+            "nonzero_gradient_element_count": sum(int(torch.count_nonzero(grad).item()) for grad in grads),
+            "gradient_norm": float(
+                sum(float(torch.sum(grad.detach().float().square()).cpu()) for grad in grads) ** 0.5
+            ),
+            "grad_scaler_scale": float(self.grad_scaler.get_scale()),
+            "optimizer_references_active_parameters": optimizer_ids == active_ids,
+            "optimizer_step_executed": False,
+        }
+
+    def _summarize_all_groups(self) -> dict[str, Any]:
+        return {name: self._summarize_group(name) for name in self.optimizers.optimizers}
+
+    def _tracked_parameter_hashes(self) -> dict[str, list[str]]:
+        return {
+            name: [tensor_sha256(param) for param in self._group_parameters(optimizer)]
+            for name, optimizer in self.optimizers.optimizers.items()
+            if name in TRACKED_GAUSSIAN_GROUPS
+        }
+
+    def _register_optimizer_evidence_hooks(self) -> None:
+        for name, optimizer in self.optimizers.optimizers.items():
+            optimizer.register_step_pre_hook(
+                lambda current, args, kwargs, group_name=name: self._before_optimizer_step(group_name, current)
+            )
+            optimizer.register_step_post_hook(
+                lambda current, args, kwargs, group_name=name: self._after_optimizer_step(group_name, current)
+            )
+
+    def _before_optimizer_step(self, name: str, optimizer: torch.optim.Optimizer) -> None:
+        if self.step not in {0, 9}:
+            return
+        summary = self._summarize_group(name)
+        summary["optimizer_step_executed"] = True
+        if self.step == 0:
+            self._refinement_update_evidence["optimizer_stages"]["before_first_optimizer_step"][name] = summary
+        if name in TRACKED_GAUSSIAN_GROUPS:
+            self._optimizer_snapshots[(self.step, name)] = [
+                param.detach().cpu().clone() for param in self._group_parameters(optimizer)
+            ]
+
+    def _after_optimizer_step(self, name: str, optimizer: torch.optim.Optimizer) -> None:
+        if self.step not in {0, 9}:
+            return
+        stage_name = "after_first_optimizer_step" if self.step == 0 else "after_10_steps"
+        summary = self._summarize_group(name)
+        summary["optimizer_step_executed"] = True
+        snapshots = self._optimizer_snapshots.pop((self.step, name), None)
+        if snapshots is not None:
+            deltas = []
+            for before, after_param in zip(snapshots, self._group_parameters(optimizer), strict=True):
+                after = after_param.detach().cpu()
+                delta = torch.abs(after - before)
+                deltas.append(
+                    {
+                        "before_sha256": tensor_sha256(before),
+                        "after_sha256": tensor_sha256(after),
+                        "max_absolute_delta": float(delta.max()),
+                        "mean_absolute_delta": float(delta.mean()),
+                        "changed_element_count": int(torch.count_nonzero(delta)),
+                    }
+                )
+            summary["parameter_deltas"] = deltas
+        self._refinement_update_evidence["optimizer_stages"][stage_name][name] = summary
+
+    def train_iteration(self, step: int):
+        lr_before = {
+            name: [float(group["lr"]) for group in optimizer.param_groups]
+            for name, optimizer in self.optimizers.optimizers.items()
+        }
+        result = super().train_iteration(step)
+        if step in {0, 9}:
+            stage_name = "after_first_optimizer_step" if step == 0 else "after_10_steps"
+            stages = self._refinement_update_evidence["optimizer_stages"]
+            for name, optimizer in self.optimizers.optimizers.items():
+                stages["before_first_optimizer_step" if step == 0 else stage_name].setdefault(
+                    name, self._summarize_group(name)
+                )
+                entry = stages[stage_name].setdefault(name, self._summarize_group(name))
+                lr_after = [float(group["lr"]) for group in optimizer.param_groups]
+                entry["learning_rates_after_scheduler"] = lr_after
+                entry["scheduler_step_changed_lr"] = lr_before[name] != lr_after
+                entry["grad_scaler_scale_after_step"] = float(self.grad_scaler.get_scale())
+            self._refinement_update_evidence[f"parameter_hashes_after_{step + 1}_steps"] = (
+                self._tracked_parameter_hashes()
+            )
+        return result
+
+    def get_refinement_update_evidence(self) -> dict[str, Any]:
+        return self._refinement_update_evidence
 
 
 def load_roi_manifest(path: Path) -> dict[str, Any]:
@@ -349,6 +572,7 @@ class BreakoutRoiJointModelConfig(SplatfactoModelConfig):
     trainer_start_step: int = -1
     requested_additional_iterations: int = 0
     resolved_final_trainer_step: int = -1
+    refinement_model_step_origin: int = 0
     baseline_rasterize_mode: str = ""
 
 
@@ -373,6 +597,23 @@ class BreakoutRoiJointModel(SplatfactoModel):
             self.config.stop_screen_size_at = 0
             self.config.stop_split_at = 0
         super().populate_modules()
+
+    def step_cb(self, optimizers, step):
+        self.step = self.config.refinement_model_step_origin + step
+        self.optimizers = optimizers.optimizers
+
+    def step_post_backward(self, step):
+        assert self.step == self.config.refinement_model_step_origin + step
+        if self.config.freeze_densification_during_roi_refine:
+            return
+        self.strategy.step_post_backward(
+            params=self.gauss_params,
+            optimizers=self.optimizers,
+            state=self.strategy_state,
+            step=self.step,
+            info=self.info,
+            packed=False,
+        )
 
     def get_loss_dict(self, outputs, batch, metrics_dict=None):
         gt_img = self.composite_with_background(self.get_gt_img(batch["image"]), outputs["background"])
@@ -494,6 +735,7 @@ class BreakoutRoiJointModel(SplatfactoModel):
                 "trainer_start_step": self.config.trainer_start_step,
                 "requested_additional_refinement_iterations": self.config.requested_additional_iterations,
                 "resolved_final_trainer_step": self.config.resolved_final_trainer_step,
+                "refinement_model_step_origin": self.config.refinement_model_step_origin,
                 "actual_final_trainer_step": step,
                 "baseline_rasterize_mode": self.config.baseline_rasterize_mode,
                 "resolved_rasterize_mode": self.config.rasterize_mode,
@@ -502,13 +744,15 @@ class BreakoutRoiJointModel(SplatfactoModel):
         if hasattr(datamanager, "get_runtime_evidence"):
             payload.update(datamanager.get_runtime_evidence())
         payload.update(self.get_runtime_evidence())
+        if hasattr(trainer, "get_refinement_update_evidence"):
+            payload.update(trainer.get_refinement_update_evidence())
         evidence_path.parent.mkdir(parents=True, exist_ok=True)
         evidence_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
 
 def breakout_roi_joint_v1_method() -> MethodSpecification:
     return MethodSpecification(
-        config=TrainerConfig(
+        config=BreakoutRoiJointTrainerConfig(
             method_name="breakout-roi-joint-v1",
             steps_per_eval_image=100,
             steps_per_eval_batch=0,
@@ -527,39 +771,42 @@ def breakout_roi_joint_v1_method() -> MethodSpecification:
             ),
             optimizers={
                 "means": {
-                    "optimizer": AdamOptimizerConfig(lr=1.6e-4, eps=1e-15),
+                    "optimizer": AdamOptimizerConfig(lr=REFINEMENT_LRS["means"], eps=1e-15),
                     "scheduler": ExponentialDecaySchedulerConfig(
                         lr_final=1.6e-6,
-                        max_steps=30000,
+                        max_steps=2000,
                     ),
                 },
                 "features_dc": {
-                    "optimizer": AdamOptimizerConfig(lr=0.0025, eps=1e-15),
+                    "optimizer": AdamOptimizerConfig(lr=REFINEMENT_LRS["features_dc"], eps=1e-15),
                     "scheduler": None,
                 },
                 "features_rest": {
-                    "optimizer": AdamOptimizerConfig(lr=0.0025 / 20, eps=1e-15),
+                    "optimizer": AdamOptimizerConfig(lr=REFINEMENT_LRS["features_rest"], eps=1e-15),
                     "scheduler": None,
                 },
                 "opacities": {
-                    "optimizer": AdamOptimizerConfig(lr=0.05, eps=1e-15),
+                    "optimizer": AdamOptimizerConfig(lr=REFINEMENT_LRS["opacities"], eps=1e-15),
                     "scheduler": None,
                 },
                 "scales": {
-                    "optimizer": AdamOptimizerConfig(lr=0.005, eps=1e-15),
+                    "optimizer": AdamOptimizerConfig(lr=REFINEMENT_LRS["scales"], eps=1e-15),
                     "scheduler": None,
                 },
-                "quats": {"optimizer": AdamOptimizerConfig(lr=0.001, eps=1e-15), "scheduler": None},
+                "quats": {
+                    "optimizer": AdamOptimizerConfig(lr=REFINEMENT_LRS["quats"], eps=1e-15),
+                    "scheduler": None,
+                },
                 "camera_opt": {
-                    "optimizer": AdamOptimizerConfig(lr=1e-4, eps=1e-15),
+                    "optimizer": AdamOptimizerConfig(lr=REFINEMENT_LRS["camera_opt"], eps=1e-15),
                     "scheduler": ExponentialDecaySchedulerConfig(
-                        lr_final=5e-7, max_steps=30000, warmup_steps=1000, lr_pre_warmup=0
+                        lr_final=5e-7, max_steps=2000
                     ),
                 },
                 "bilateral_grid": {
-                    "optimizer": AdamOptimizerConfig(lr=2e-3, eps=1e-15),
+                    "optimizer": AdamOptimizerConfig(lr=REFINEMENT_LRS["bilateral_grid"], eps=1e-15),
                     "scheduler": ExponentialDecaySchedulerConfig(
-                        lr_final=1e-4, max_steps=30000, warmup_steps=1000, lr_pre_warmup=0
+                        lr_final=1e-4, max_steps=2000
                     ),
                 },
             },

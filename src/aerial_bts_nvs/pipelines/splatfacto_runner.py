@@ -45,7 +45,12 @@ def run_splatfacto_pipeline(
     runtime_env = build_nerfstudio_env(ns_python, project_root, safe_settings["max_jobs"])
     if load_checkpoint is not None:
         runtime_env["TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"] = "1"
-    repo_methods = "breakout-roi-joint-v1=aerial_bts_nvs.nerfstudio.breakout_roi_joint:breakout_roi_joint_v1_method"
+    repo_methods = ",".join(
+        [
+            "breakout-roi-joint-v1=aerial_bts_nvs.nerfstudio.breakout_roi_joint:breakout_roi_joint_v1_method",
+            "breakout-roi-geometry-v1=aerial_bts_nvs.nerfstudio.breakout_roi_geometry:breakout_roi_geometry_v1_method",
+        ]
+    )
     runtime_env["NERFSTUDIO_METHOD_CONFIGS"] = ",".join(
         part for part in [runtime_env.get("NERFSTUDIO_METHOD_CONFIGS", ""), repo_methods] if part
     )

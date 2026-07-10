@@ -6,7 +6,11 @@ import unittest
 import torch
 
 from aerial_bts_nvs.nerfstudio.breakout_roi_joint import (
+    BreakoutRoiJointModel,
+    MODEL_ONLY_REFINEMENT,
+    REFINEMENT_LRS,
     adjust_intrinsics_for_crop,
+    breakout_roi_joint_v1_method,
     choose_sample_mode,
     compute_roi_loss_terms,
     expand_roi_with_context,
@@ -21,6 +25,12 @@ class _FakeSsim:
 
 
 class BreakoutRoiJointHelpersTest(unittest.TestCase):
+    def test_method_uses_model_only_loading_and_conservative_refinement_lrs(self) -> None:
+        config = breakout_roi_joint_v1_method().config
+        self.assertEqual(config.checkpoint_load_mode, MODEL_ONLY_REFINEMENT)
+        for name, expected_lr in REFINEMENT_LRS.items():
+            self.assertEqual(config.optimizers[name]["optimizer"].lr, expected_lr)
+
     def test_mixed_sampler_ratio_tracks_config(self) -> None:
         rng = random.Random(7)
         modes = [choose_sample_mode(0.65, 0.35, rng) for _ in range(1000)]
@@ -105,6 +115,11 @@ class BreakoutRoiJointHelpersTest(unittest.TestCase):
         self.assertGreater(float(losses["roi_loss_total"].detach()), 0.0)
         self.assertIsNotNone(pred.grad)
         self.assertGreater(float(pred.grad.abs().sum()), 0.0)
+
+    def test_refinement_model_step_preserves_mature_sh_schedule(self) -> None:
+        model = type("Model", (), {"config": type("Config", (), {"refinement_model_step_origin": 30000})()})()
+        BreakoutRoiJointModel.step_cb(model, type("Optimizers", (), {"optimizers": {}})(), 0)
+        self.assertEqual(model.step, 30000)
 
 
 if __name__ == "__main__":

@@ -14,8 +14,10 @@ BREAKOUT_LOCAL_SMOKE_OUTPUT_TAG_PREFIX = "breakout-local-smoke-v"
 BREAKOUT_LOCAL_SMOKE_MAX_ITERS = 500
 BREAKOUT_SUBJECT_CENTRIC_PROFILE = "breakout-subject-centric-v1"
 BREAKOUT_ROI_JOINT_PROFILE = "breakout-roi-joint-v1"
+BREAKOUT_ROI_GEOMETRY_PROFILE = "breakout-roi-geometry-v1"
 BREAKOUT_PILOT_MAX_ITERS = 5000
 BREAKOUT_ROI_JOINT_MAX_REFINEMENT_ITERS = 2000
+BREAKOUT_ROI_JOINT_4K_MAX_REFINEMENT_ITERS = 4000
 BREAKOUT_10K_MAX_ITERS = 10000
 LOCAL_SAFE_PROFILE = "4060-laptop"
 STEP_RE = re.compile(r"step-(\d+)\.ckpt$")
@@ -32,6 +34,7 @@ BREAKOUT_SUBJECT_CENTRIC_FLAGS = {
 }
 
 BREAKOUT_ROI_JOINT_FLAGS = {
+    "checkpoint_load_mode": "model-only-refinement",
     "use_mixed_roi_training": True,
     "full_frame_sample_fraction": 0.65,
     "roi_crop_sample_fraction": 0.35,
@@ -45,6 +48,19 @@ BREAKOUT_ROI_JOINT_FLAGS = {
     "roi_total_multiplier": 2.0,
     "freeze_densification_during_roi_refine": True,
     "base_checkpoint_path": None,
+}
+
+BREAKOUT_ROI_GEOMETRY_FLAGS = {
+    **BREAKOUT_ROI_JOINT_FLAGS,
+    "freeze_densification_during_roi_refine": False,
+    "use_roi_geometry_updates": True,
+    "use_roi_densification": True,
+    "roi_geometry_margin": 8.0,
+    "roi_densify_start": 200,
+    "roi_densify_stop": 1200,
+    "roi_densify_interval": 100,
+    "roi_max_gaussian_growth": 0.10,
+    "preserve_source_gaussians": True,
 }
 
 
@@ -148,6 +164,13 @@ PHASE2_PROFILES = {
         "use_masks": True,
         "method_name": BREAKOUT_ROI_JOINT_PROFILE,
     },
+    BREAKOUT_ROI_GEOMETRY_PROFILE: {
+        "train_profile": BREAKOUT_ROI_GEOMETRY_PROFILE,
+        "extra_train_args": [],
+        "feature_flags": dict(BREAKOUT_ROI_GEOMETRY_FLAGS),
+        "use_masks": True,
+        "method_name": BREAKOUT_ROI_GEOMETRY_PROFILE,
+    },
 }
 
 
@@ -205,11 +228,17 @@ def resolve_phase2_profile(phase2_profile: str, max_num_iterations: int) -> dict
         flags = dict(profile["feature_flags"])
         profile["feature_flags"] = flags
         profile["extra_train_args"] = build_breakout_roi_joint_extra_train_args(feature_flags=flags)
+    if phase2_profile == BREAKOUT_ROI_GEOMETRY_PROFILE:
+        flags = dict(profile["feature_flags"])
+        profile["feature_flags"] = flags
+        profile["extra_train_args"] = build_breakout_roi_geometry_extra_train_args(feature_flags=flags)
     return profile
 
 
 def build_breakout_roi_joint_extra_train_args(*, feature_flags: dict[str, bool | float | str | None]) -> list[str]:
     args = [
+        "--checkpoint-load-mode",
+        str(feature_flags["checkpoint_load_mode"]),
         "--pipeline.model.rasterize-mode",
         "antialiased",
         "--pipeline.datamanager.use-mixed-roi-training",
@@ -237,6 +266,32 @@ def build_breakout_roi_joint_extra_train_args(*, feature_flags: dict[str, bool |
         "--pipeline.model.freeze-densification-during-roi-refine",
         "True" if feature_flags["freeze_densification_during_roi_refine"] else "False",
     ]
+    return args
+
+
+def build_breakout_roi_geometry_extra_train_args(
+    *, feature_flags: dict[str, bool | float | int | str | None]
+) -> list[str]:
+    args = build_breakout_roi_joint_extra_train_args(feature_flags=feature_flags)
+    for name in (
+        "use_roi_geometry_updates",
+        "use_roi_densification",
+        "preserve_source_gaussians",
+    ):
+        args.extend(
+            [
+                f"--pipeline.model.{name.replace('_', '-')}",
+                "True" if feature_flags[name] else "False",
+            ]
+        )
+    for name in (
+        "roi_geometry_margin",
+        "roi_densify_start",
+        "roi_densify_stop",
+        "roi_densify_interval",
+        "roi_max_gaussian_growth",
+    ):
+        args.extend([f"--pipeline.model.{name.replace('_', '-')}", str(feature_flags[name])])
     return args
 
 
@@ -272,8 +327,10 @@ def resolve_phase2_requested_iterations(
 ) -> int:
     if refinement_num_iterations is None:
         return max_num_iterations
-    if phase2_profile != BREAKOUT_ROI_JOINT_PROFILE:
-        raise RuntimeError("--refinement-num-iterations is only supported for breakout-roi-joint-v1.")
+    if phase2_profile not in {BREAKOUT_ROI_JOINT_PROFILE, BREAKOUT_ROI_GEOMETRY_PROFILE}:
+        raise RuntimeError(
+            "--refinement-num-iterations is only supported for breakout ROI refinement profiles."
+        )
     if refinement_num_iterations <= 0:
         raise RuntimeError("--refinement-num-iterations must be > 0.")
     return refinement_num_iterations
@@ -289,6 +346,7 @@ def build_roi_joint_runtime_evidence_seed(
     resolved_final_trainer_step: int,
     baseline_rasterize_mode: str,
     resolved_rasterize_mode: str,
+    checkpoint_load_mode: str,
 ) -> None:
     write_json(
         runtime_evidence_path,
@@ -298,8 +356,11 @@ def build_roi_joint_runtime_evidence_seed(
             "trainer_start_step": trainer_start_step,
             "requested_additional_refinement_iterations": requested_additional_iterations,
             "resolved_final_trainer_step": resolved_final_trainer_step,
+            "refinement_model_step_origin": loaded_checkpoint_step + 1,
             "baseline_rasterize_mode": baseline_rasterize_mode,
             "resolved_rasterize_mode": resolved_rasterize_mode,
+            "checkpoint_load_mode": checkpoint_load_mode,
+            "source_training_state_restored": False,
             "full_frame_batches": 0,
             "roi_crop_batches": 0,
             "observed_full_frame_fraction": None,
@@ -324,8 +385,19 @@ def validate_phase2_real_request(
 ) -> None:
     allow_full_train = os.environ.get("ALLOW_FULL_TRAIN") == "1"
     allow_breakout_pilot = os.environ.get("ALLOW_BREAKOUT_PILOT") == "1"
+    allow_breakout_geometry = os.environ.get("ALLOW_BREAKOUT_GEOMETRY") == "1"
+    allow_breakout_4k = os.environ.get("ALLOW_BREAKOUT_4K") == "1"
     allow_breakout_10k = os.environ.get("ALLOW_BREAKOUT_10K") == "1"
     allow_server_profile = os.environ.get("ALLOW_SERVER_PROFILE") == "1"
+    if phase2_profile == BREAKOUT_ROI_GEOMETRY_PROFILE:
+        if safe_profile != LOCAL_SAFE_PROFILE:
+            raise RuntimeError("breakout-roi-geometry-v1 requires safe_profile=4060-laptop.")
+        if not allow_breakout_pilot:
+            raise RuntimeError("breakout-roi-geometry-v1 requires ALLOW_BREAKOUT_PILOT=1.")
+        if not allow_breakout_geometry:
+            raise RuntimeError("breakout-roi-geometry-v1 requires ALLOW_BREAKOUT_GEOMETRY=1.")
+        if max_num_iterations > BREAKOUT_ROI_JOINT_MAX_REFINEMENT_ITERS:
+            raise RuntimeError("breakout-roi-geometry-v1 is capped at 2000 refinement iterations.")
     if safe_profile != LOCAL_SAFE_PROFILE and not allow_server_profile:
         raise RuntimeError(
             "phase2_real is blocked for non-local safe profiles. "
@@ -354,8 +426,20 @@ def validate_phase2_real_request(
             raise RuntimeError(
                 "breakout-roi-joint-v1 pilot requires ALLOW_BREAKOUT_PILOT=1 for iterations above 500."
             )
-        if max_num_iterations > BREAKOUT_ROI_JOINT_MAX_REFINEMENT_ITERS:
-            raise RuntimeError("breakout-roi-joint-v1 additional refinement iterations are capped at 2000.")
+        allowed_iters = (
+            BREAKOUT_ROI_JOINT_4K_MAX_REFINEMENT_ITERS
+            if allow_breakout_4k
+            else BREAKOUT_ROI_JOINT_MAX_REFINEMENT_ITERS
+        )
+        if max_num_iterations > allowed_iters:
+            if allow_breakout_4k:
+                raise RuntimeError("breakout-roi-joint-v1 4k override is capped at 4000 iterations.")
+            raise RuntimeError(
+                "breakout-roi-joint-v1 additional refinement iterations are capped at 2000 "
+                "unless ALLOW_BREAKOUT_4K=1."
+            )
+    elif phase2_profile == BREAKOUT_ROI_GEOMETRY_PROFILE:
+        pass
     elif max_num_iterations > BREAKOUT_LOCAL_SMOKE_MAX_ITERS and not allow_full_train:
         raise RuntimeError(
             "phase2_real local Breakout runs are capped at 500 iterations unless ALLOW_FULL_TRAIN=1."
@@ -416,6 +500,10 @@ def run_phase2_real(
         run_root = pipeline_root(project_root, scene_id, "phase2_real", output_tag)
         if run_root.exists():
             raise FileExistsError(f"breakout-roi-joint-v1 refuses to overwrite existing run root: {run_root}")
+    if phase2_profile == BREAKOUT_ROI_GEOMETRY_PROFILE and scene_id is not None:
+        run_root = pipeline_root(project_root, scene_id, "phase2_real", output_tag)
+        if run_root.exists():
+            raise FileExistsError(f"breakout-roi-geometry-v1 refuses to overwrite existing run root: {run_root}")
     profile = resolve_phase2_profile(phase2_profile, requested_iterations)
     load_checkpoint = None
     dry_run_extra_lines: list[str] | None = None
@@ -425,9 +513,10 @@ def run_phase2_real(
         "label": "Phase 2 vs Phase 1 baseline",
         "report_name": "phase2_vs_phase1.md",
     }
-    if phase2_profile == BREAKOUT_ROI_JOINT_PROFILE:
+    if phase2_profile in {BREAKOUT_ROI_JOINT_PROFILE, BREAKOUT_ROI_GEOMETRY_PROFILE}:
+        profile_name = phase2_profile
         if scene_id is None:
-            raise RuntimeError("breakout-roi-joint-v1 requires an explicit scene_id.")
+            raise RuntimeError(f"{profile_name} requires an explicit scene_id.")
         if base_checkpoint_path is not None:
             load_checkpoint = base_checkpoint_path.resolve()
             if not load_checkpoint.exists():
@@ -437,14 +526,14 @@ def run_phase2_real(
         else:
             if not base_output_tag:
                 raise RuntimeError(
-                    "breakout-roi-joint-v1 requires --base-output-tag or --base-checkpoint-path for checkpoint refinement."
+                    f"{profile_name} requires --base-output-tag or --base-checkpoint-path for checkpoint refinement."
                 )
             load_checkpoint, loaded_checkpoint_step = resolve_phase2_base_checkpoint(project_root, scene_id, base_output_tag)
             baseline_rasterize_mode = resolve_phase2_base_rasterize_mode(project_root, scene_id, base_output_tag)
         flags = profile["feature_flags"]
         flags["base_checkpoint_path"] = str(load_checkpoint)
-        trainer_start_step = loaded_checkpoint_step + 1
-        resolved_final_trainer_step = trainer_start_step + requested_iterations - 1
+        trainer_start_step = 0
+        resolved_final_trainer_step = requested_iterations - 1
         runtime_evidence_path = (
             pipeline_root(project_root, scene_id, "phase2_real", output_tag)
             / "02_train_splatfacto"
@@ -460,7 +549,28 @@ def run_phase2_real(
             resolved_final_trainer_step=resolved_final_trainer_step,
             baseline_rasterize_mode=baseline_rasterize_mode,
             resolved_rasterize_mode=resolved_rasterize_mode,
+            checkpoint_load_mode=str(flags["checkpoint_load_mode"]),
         )
+        if phase2_profile == BREAKOUT_ROI_GEOMETRY_PROFILE:
+            evidence = read_json(runtime_evidence_path)
+            evidence.update(
+                {
+                    "source_gaussian_count": 0,
+                    "current_gaussian_count": 0,
+                    "maximum_allowed_gaussian_count": 0,
+                    "roi_eligible_gaussian_counts": [],
+                    "geometry_gradient_positive_roi_batches": 0,
+                    "geometry_gradient_positive_full_frame_batches": 0,
+                    "clone_count": 0,
+                    "split_count": 0,
+                    "newly_removed_gaussian_count": 0,
+                    "growth_cap_hits": 0,
+                    "geometry_delta_norm_inside_roi": 0.0,
+                    "geometry_delta_norm_outside_roi": 0.0,
+                    "optimizer_reference_validations_after_densification": [],
+                }
+            )
+            write_json(runtime_evidence_path, evidence)
         profile["extra_train_args"].extend(
             [
                 "--pipeline.datamanager.scene-id",
@@ -481,6 +591,8 @@ def run_phase2_real(
                 str(requested_iterations),
                 "--pipeline.model.resolved-final-trainer-step",
                 str(resolved_final_trainer_step),
+                "--pipeline.model.refinement-model-step-origin",
+                str(loaded_checkpoint_step + 1),
                 "--pipeline.model.baseline-rasterize-mode",
                 baseline_rasterize_mode,
             ]
@@ -491,15 +603,35 @@ def run_phase2_real(
             f"- trainer_start_step: {trainer_start_step}",
             f"- requested_additional_refinement_iterations: {requested_iterations}",
             f"- resolved_final_trainer_step: {resolved_final_trainer_step}",
+            f"- refinement_model_step_origin: {loaded_checkpoint_step + 1}",
             f"- baseline_rasterize_mode: {baseline_rasterize_mode}",
             f"- resolved_rasterize_mode: {resolved_rasterize_mode}",
+            f"- checkpoint_load_mode: {flags['checkpoint_load_mode']}",
+            "- source_training_state_restored: false",
             f"- runtime_evidence_path: {runtime_evidence_path}",
         ]
+        if phase2_profile == BREAKOUT_ROI_GEOMETRY_PROFILE:
+            dry_run_extra_lines.extend(
+                [
+                    f"- use_roi_geometry_updates: {str(flags['use_roi_geometry_updates']).lower()}",
+                    f"- use_roi_densification: {str(flags['use_roi_densification']).lower()}",
+                    f"- roi_geometry_margin: {flags['roi_geometry_margin']}",
+                    f"- roi_densify_start: {flags['roi_densify_start']}",
+                    f"- roi_densify_stop: {flags['roi_densify_stop']}",
+                    f"- roi_densify_interval: {flags['roi_densify_interval']}",
+                    f"- roi_max_gaussian_growth: {flags['roi_max_gaussian_growth']}",
+                    f"- preserve_source_gaussians: {str(flags['preserve_source_gaussians']).lower()}",
+                ]
+            )
         comparison_ref = {
             "pipeline_name": "phase2_real",
             "output_tag": base_output_tag or "base-checkpoint-override",
-            "label": "ROI joint refine vs base control",
-            "report_name": "roi_joint_vs_base_control.md",
+            "label": "ROI geometry refine vs base control"
+            if phase2_profile == BREAKOUT_ROI_GEOMETRY_PROFILE
+            else "ROI joint refine vs base control",
+            "report_name": "roi_geometry_vs_base_control.md"
+            if phase2_profile == BREAKOUT_ROI_GEOMETRY_PROFILE
+            else "roi_joint_vs_base_control.md",
         }
     run_splatfacto_pipeline(
         project_root=project_root,

@@ -100,6 +100,9 @@ class EvalRoiAndProvenanceTest(unittest.TestCase):
             self.assertEqual(payload["frame_count_with_roi"], 1)
             self.assertEqual(payload["num_target_images"], 3)
             self.assertIn("sample_hashes", payload)
+            self.assertIn("heldout_render_set_sha256", payload)
+            self.assertIn("heldout_full_frame_eval", payload)
+            self.assertIn("heldout_masked_eval", payload)
             self.assertEqual(payload["metric_sources"]["lpips"], "proxy_mean_absolute_error_only")
             self.assertEqual(payload["metric_sources"]["dists"], "proxy_mean_absolute_error_only")
             self.assertEqual(payload["verdict"]["status"], "needs-human-review")
@@ -109,6 +112,19 @@ class EvalRoiAndProvenanceTest(unittest.TestCase):
             self.assertTrue((run_root.parent / "quality_lab/provenance.json").exists())
             self.assertTrue((run_root.parent / "quality_lab/roi_metrics.json").exists())
             self.assertTrue((run_root.parent / "quality_lab/summary.md").exists())
+
+            original_hash = payload["heldout_render_set_sha256"]
+            Image.new("RGB", (8, 6), color=(80, 100, 150)).save(run_root / "renders/heldout/frame_001.png")
+            refreshed = evaluate_single_run(
+                project_root=root,
+                scene_id="scene_a",
+                pipeline_name="phase2_real",
+                output_tag="tag-a",
+                policy_path=policy_path,
+                roi_manifest_path=roi_manifest_path,
+            )
+            self.assertNotEqual(refreshed["heldout_render_set_sha256"], original_hash)
+            self.assertLess(refreshed["heldout_roi"]["psnr"], payload["heldout_roi"]["psnr"])
 
     def test_evaluate_single_run_fails_when_no_heldout_roi_frames_are_evaluated(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
