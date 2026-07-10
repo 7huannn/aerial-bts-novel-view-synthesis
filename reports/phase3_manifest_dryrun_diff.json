@@ -1,0 +1,69 @@
+{
+  "current_manifest_tags": {
+    "hcm0249_private": "phase2-aa-splitfix-30k",
+    "hcm0254_private": "phase2-aa-nomask-splitfix-30k",
+    "hcm0276_private": "phase2-aa-nomask-splitfix-30k",
+    "hcm1439_private": "phase2-aa-splitfix-30k",
+    "hni0131_private": "phase2-aa-nomask-lessdown-30k-probe-v1",
+    "hni0265_private": "phase2-aa-nomask-splitfix-30k",
+    "hni0366_private": "phase2-aa-nomask-splitfix-30k",
+    "hni0437_private": "phase2-aa-nomask-splitfix-30k"
+  },
+  "ledger_best_tags": {
+    "hcm0249_private": "phase2-aa-control-splitfix-30k",
+    "hcm0254_private": "phase2-aa-nomask-splitfix-30k",
+    "hcm0276_private": "phase2-aa-nomask-splitfix-30k",
+    "hcm1439_private": "phase2-aa-nomask-splitfix-30k",
+    "hni0131_private": "phase2-aa-nomask-lessdown-30k-probe-v1",
+    "hni0265_private": "phase2-aa-nomask-splitfix-30k",
+    "hni0366_private": "phase2-aa-nomask-splitfix-30k",
+    "hni0437_private": "phase2-aa-nomask-splitfix-30k"
+  },
+  "proposed_swaps": [
+    {
+      "scene_id": "hcm0249_private",
+      "current_manifest_tag": "phase2-aa-splitfix-30k",
+      "proposed_best_tag": "phase2-aa-control-splitfix-30k",
+      "current_heldout_psnr": 22.950271881961452,
+      "current_heldout_ssim": 0.9539320238057729,
+      "proposed_heldout_psnr": 23.73068682807363,
+      "proposed_heldout_ssim": 0.9609705614615924,
+      "delta_psnr": 0.7804149461121779,
+      "delta_ssim": 0.007038537655819545,
+      "current_render_metrics_path": "outputs/runs/hcm0249_private/phase2_real/phase2-aa-splitfix-30k/03_render_eval/validation/render_metrics.json",
+      "proposed_render_metrics_path": "outputs/runs/hcm0249_private/phase2_real/phase2-aa-control-splitfix-30k/03_render_eval/validation/render_metrics.json",
+      "proposed_checkpoint_exists": true,
+      "proposed_render_outputs_exist": false,
+      "proposed_render_outputs_path": "outputs/runs/hcm0249_private/phase2_real/phase2-aa-control-splitfix-30k/03_render_eval/renders"
+    },
+    {
+      "scene_id": "hcm1439_private",
+      "current_manifest_tag": "phase2-aa-splitfix-30k",
+      "proposed_best_tag": "phase2-aa-nomask-splitfix-30k",
+      "current_heldout_psnr": 27.20765224367627,
+      "current_heldout_ssim": 0.9762562167008303,
+      "proposed_heldout_psnr": 27.24073509755612,
+      "proposed_heldout_ssim": 0.97617669371871,
+      "delta_psnr": 0.0330828538798507,
+      "delta_ssim": -7.952298212036555e-05,
+      "current_render_metrics_path": "outputs/runs/hcm1439_private/phase2_real/phase2-aa-splitfix-30k/03_render_eval/validation/render_metrics.json",
+      "proposed_render_metrics_path": "outputs/runs/hcm1439_private/phase2_real/phase2-aa-nomask-splitfix-30k/03_render_eval/validation/render_metrics.json",
+      "proposed_checkpoint_exists": true,
+      "proposed_render_outputs_exist": true,
+      "proposed_render_outputs_path": "outputs/runs/hcm1439_private/phase2_real/phase2-aa-nomask-splitfix-30k/03_render_eval/renders"
+    }
+  ],
+  "safety_checks": {
+    "no_final_modification": true,
+    "no_submission_generation": true,
+    "no_training": true,
+    "no_server_run": true
+  },
+  "blocked_loops": [
+    "nomask rerun loop is blocked because all 8 private scenes already have 30k-class nomask artifacts.",
+    "HCM0249 aa-no-mask rerun is blocked because HCM0249 nomask is not the ledger best.",
+    "no-downscale/full-resolution rerun is blocked because the human reports it was tried informally and performed poorly, even though the artifact was not retained.",
+    "lessdown is not treated as no-downscale."
+  ],
+  "recommendation": "do_not_apply"
+}

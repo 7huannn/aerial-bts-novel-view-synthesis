@@ -39,6 +39,7 @@ def main() -> None:
     parser.add_argument("--resize-factor", type=float, default=1.0)
     parser.add_argument("--ns-python")
     parser.add_argument("--max-num-iterations", type=int, default=2000)
+    parser.add_argument("--refinement-num-iterations", type=int)
     parser.add_argument("--output-tag", default="phase1-real-safe")
     parser.add_argument("--safe-profile", default="4060-laptop")
     parser.add_argument("--max-jobs", type=int)
@@ -57,6 +58,7 @@ def main() -> None:
     parser.add_argument("--phase2-profile", default="aa", choices=sorted(PHASE2_PROFILES))
     parser.add_argument("--baseline-output-tag", default="phase1-real-qfix-10k")
     parser.add_argument("--base-output-tag")
+    parser.add_argument("--base-checkpoint-path")
     parser.add_argument("--roi-manifest-path", default="optimize/roi_manifest.json")
     parser.add_argument("--stageb-dataset-mode", default="full-frame-selected", choices=["roi-crop", "full-frame-selected"])
     parser.add_argument("--hard-heldout-count", type=int, default=8)
@@ -122,6 +124,9 @@ def main() -> None:
             max_jobs=args.max_jobs,
             phase2_profile=args.phase2_profile,
             baseline_output_tag=args.baseline_output_tag,
+            base_output_tag=args.base_output_tag,
+            base_checkpoint_path=cli_path(args.base_checkpoint_path) if args.base_checkpoint_path else None,
+            refinement_num_iterations=args.refinement_num_iterations,
         )
         return
     if args.command == "phase2-real-roi-stageb":

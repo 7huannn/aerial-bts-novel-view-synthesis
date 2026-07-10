@@ -4,7 +4,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from aerial_bts_nvs.pipelines.roi_finetune.runner import compute_total_iterations, discover_existing_stageb_checkpoints, resolve_base_checkpoint
+from aerial_bts_nvs.pipelines.roi_finetune.runner import (
+    compute_total_iterations,
+    discover_existing_stageb_checkpoints,
+    resolve_base_checkpoint,
+    resolve_stageb_dataset_mode,
+)
 
 
 class RoiStageBRunnerTest(unittest.TestCase):
@@ -35,6 +40,13 @@ class RoiStageBRunnerTest(unittest.TestCase):
             checkpoints = discover_existing_stageb_checkpoints(root)
 
             self.assertEqual([path.name for path in checkpoints], ["step-000010000.ckpt", "step-000075300.ckpt"])
+
+    def test_resolve_stageb_dataset_mode_uses_roi_crop_when_flag_enabled(self) -> None:
+        dataset_mode = resolve_stageb_dataset_mode(
+            {"feature_flags": {"use_roi_crop_sampling": True}},
+            "full-frame-selected",
+        )
+        self.assertEqual(dataset_mode, "roi-crop")
 
 
 if __name__ == "__main__":

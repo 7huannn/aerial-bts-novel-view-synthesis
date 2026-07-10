@@ -63,6 +63,18 @@ def try_create_lpips(device) -> object | None:
     return model.to(device).eval()
 
 
+def try_create_dists(device) -> object | None:
+    try:
+        from DISTS_pytorch import DISTS
+    except ImportError:
+        try:
+            from piq import DISTS
+        except ImportError:
+            return None
+    model = DISTS()
+    return model.to(device).eval()
+
+
 def compute_lpips_value(model, reference: np.ndarray, prediction: np.ndarray, mask: np.ndarray | None = None) -> float:
     import torch
 
@@ -76,6 +88,22 @@ def compute_lpips_value(model, reference: np.ndarray, prediction: np.ndarray, ma
     pred_tensor = torch.from_numpy(pred).permute(2, 0, 1).unsqueeze(0).to(next(model.parameters()).device)
     ref_tensor = ref_tensor * 2.0 - 1.0
     pred_tensor = pred_tensor * 2.0 - 1.0
+    with torch.no_grad():
+        value = model(ref_tensor, pred_tensor)
+    return float(value.item())
+
+
+def compute_dists_value(model, reference: np.ndarray, prediction: np.ndarray, mask: np.ndarray | None = None) -> float:
+    import torch
+
+    ref = reference.astype(np.float32) / 255.0
+    pred = prediction.astype(np.float32) / 255.0
+    if mask is not None:
+        valid = (mask > 0).astype(np.float32)[..., None]
+        ref = ref * valid
+        pred = pred * valid
+    ref_tensor = torch.from_numpy(ref).permute(2, 0, 1).unsqueeze(0).to(next(model.parameters()).device)
+    pred_tensor = torch.from_numpy(pred).permute(2, 0, 1).unsqueeze(0).to(next(model.parameters()).device)
     with torch.no_grad():
         value = model(ref_tensor, pred_tensor)
     return float(value.item())

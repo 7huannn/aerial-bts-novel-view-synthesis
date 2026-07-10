@@ -26,6 +26,10 @@ def run_splatfacto_pipeline(
     train_profile: str,
     extra_train_args: list[str] | None = None,
     use_masks: bool = True,
+    use_absgrad: bool = True,
+    method_name: str = "splatfacto",
+    load_checkpoint: Path | None = None,
+    dry_run_extra_lines: list[str] | None = None,
     comparison_ref: dict | None = None,
 ) -> None:
     processed_root = processed_data_root(project_root)
@@ -39,6 +43,12 @@ def run_splatfacto_pipeline(
         raise FileNotFoundError(f"ns-train not found next to {ns_python}")
     safe_settings = get_safe_profile_settings(safe_profile, max_num_iterations=max_num_iterations, max_jobs=max_jobs)
     runtime_env = build_nerfstudio_env(ns_python, project_root, safe_settings["max_jobs"])
+    if load_checkpoint is not None:
+        runtime_env["TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"] = "1"
+    repo_methods = "breakout-roi-joint-v1=aerial_bts_nvs.nerfstudio.breakout_roi_joint:breakout_roi_joint_v1_method"
+    runtime_env["NERFSTUDIO_METHOD_CONFIGS"] = ",".join(
+        part for part in [runtime_env.get("NERFSTUDIO_METHOD_CONFIGS", ""), repo_methods] if part
+    )
     prepare_root = pipeline_env_root(project_root, pipeline_name, output_tag)
     if not skip_prepare:
         prepare_phase1_real_env(
@@ -80,6 +90,9 @@ def run_splatfacto_pipeline(
             safe_settings=safe_settings,
             extra_train_args=extra_train_args,
             use_masks=use_masks,
+            use_absgrad=use_absgrad,
+            method_name=method_name,
+            load_checkpoint=load_checkpoint,
         )
         write_text(
             train_step_root / "train_command.sh",
@@ -88,6 +101,15 @@ def run_splatfacto_pipeline(
                     "#!/usr/bin/env bash",
                     f"export CUDA_HOME={shell_quote(runtime_env['CUDA_HOME'])}",
                     f"export MAX_JOBS={shell_quote(runtime_env['MAX_JOBS'])}",
+                    f"export PYTHONPATH={shell_quote(runtime_env['PYTHONPATH'])}",
+                    f"export NERFSTUDIO_METHOD_CONFIGS={shell_quote(runtime_env['NERFSTUDIO_METHOD_CONFIGS'])}",
+                    *(
+                        [
+                            f"export TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD={shell_quote(runtime_env['TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD'])}"
+                        ]
+                        if "TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD" in runtime_env
+                        else []
+                    ),
                     f"export PATH={shell_quote(str(ns_python.parent))}:$PATH",
                     " ".join(shell_quote(arg) for arg in training_command),
                 ]
@@ -97,6 +119,25 @@ def run_splatfacto_pipeline(
         if not skip_train:
             log_pipeline_progress(pipeline_name, manifest["scene_id"], f"2/3 train ({train_profile}, {safe_settings['max_num_iterations']} iters)")
             subprocess.run(training_command, check=True, cwd=project_root, env=runtime_env)
+        elif not any(train_output_root.rglob("config.yml")):
+            extra_lines = dry_run_extra_lines or []
+            write_text(
+                reports_root / "dry_run_validation.md",
+                "\n".join(
+                    [
+                        f"# {project_name} Dry-Run Validation - {manifest['scene_id']}",
+                        "",
+                        "- status: ready-for-smoke",
+                        f"- train_profile: {train_profile}",
+                        f"- safe_profile: {safe_profile}",
+                        f"- max_num_iterations: {max_num_iterations}",
+                        f"- train_command: {' '.join(shell_quote(arg) for arg in training_command)}",
+                        *extra_lines,
+                    ]
+                ),
+            )
+            log_pipeline_progress(pipeline_name, manifest["scene_id"], "skip-train dry-run validated")
+            continue
 
         config_path = find_single_file(train_output_root, "config.yml")
         ensure_config_dataset_path(config_path, export_root)
@@ -155,11 +196,13 @@ def build_ns_train_command(
     safe_settings: dict[str, int | str],
     extra_train_args: list[str] | None,
     use_masks: bool,
+    use_absgrad: bool = True,
+    method_name: str = "splatfacto",
     load_checkpoint: Path | None = None,
 ) -> list[str]:
     command = [
         str(ns_train),
-        "splatfacto",
+        method_name,
         "--output-dir",
         str(train_output_root),
         "--experiment-name",
@@ -185,7 +228,7 @@ def build_ns_train_command(
         "--pipeline.model.enable-collider",
         "False",
         "--pipeline.model.use-absgrad",
-        "True",
+        "True" if use_absgrad else "False",
         "--pipeline.model.random-init",
         "False",
         "--pipeline.model.background-color",

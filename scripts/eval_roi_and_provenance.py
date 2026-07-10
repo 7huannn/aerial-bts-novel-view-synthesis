@@ -12,13 +12,28 @@ from PIL import Image
 
 from aerial_bts_nvs.common.io import read_image, read_json, read_mask, sha256_file, write_json, write_text
 from aerial_bts_nvs.common.layout import pipeline_root, processed_data_root
-from aerial_bts_nvs.common.metrics import compare_images, reduce_metrics
+from aerial_bts_nvs.common.metrics import (
+    compare_images,
+    compute_dists_value,
+    compute_lpips_value,
+    reduce_metrics,
+    try_create_dists,
+    try_create_lpips,
+)
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg"}
 
 
 def load_roi_manifest(path: Path) -> dict:
     return read_json(path)
+
+
+def require_roi_scene(roi_manifest: dict, scene_id: str) -> None:
+    if scene_id not in roi_manifest:
+        raise ValueError(
+            f"missing ROI scene in manifest: {scene_id}. "
+            "Update optimize/roi_manifest.json before running Breakout eval."
+        )
 
 
 def resolve_heldout_full_frame_metrics(validation_payload: dict) -> dict:
@@ -72,6 +87,35 @@ def load_mask_or_white(scene_root: Path, frame: dict, image_shape: tuple[int, in
         return np.full(image_shape, 255, dtype=np.uint8)
 
 
+def build_metric_context() -> dict:
+    lpips_model = try_create_lpips("cpu")
+    dists_model = try_create_dists("cpu")
+    return {
+        "lpips_model": lpips_model,
+        "dists_model": dists_model,
+        "metric_sources": {
+            "lpips": "lpips" if lpips_model is not None else "proxy_mean_absolute_error_only",
+            "dists": "dists" if dists_model is not None else "proxy_mean_absolute_error_only",
+        },
+    }
+
+
+def compare_images_with_optional_metrics(
+    reference: np.ndarray,
+    prediction: np.ndarray,
+    mask: np.ndarray,
+    metric_context: dict,
+) -> dict:
+    metric = compare_images(reference, prediction, mask)
+    lpips_model = metric_context["lpips_model"]
+    dists_model = metric_context["dists_model"]
+    if lpips_model is not None:
+        metric["lpips"] = compute_lpips_value(lpips_model, reference, prediction, mask)
+    if dists_model is not None:
+        metric["dists"] = compute_dists_value(dists_model, reference, prediction, mask)
+    return metric
+
+
 def git_state(project_root: Path) -> tuple[str | None, bool | None]:
     try:
         commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=project_root, check=True, capture_output=True, text=True).stdout.strip()
@@ -109,7 +153,8 @@ def build_provenance_payload(
     first = target_images[0]
     middle = target_images[len(target_images) // 2]
     last = target_images[-1]
-    width, height = Image.open(first).size
+    with Image.open(first) as first_image:
+        width, height = first_image.size
     git_commit, git_dirty = git_state(project_root)
     payload = {
         "scene_id": scene_id,
@@ -138,6 +183,28 @@ def build_provenance_payload(
     return payload
 
 
+def load_existing_quality_lab(run_root: Path) -> dict | None:
+    quality_root = run_root / "quality_lab"
+    roi_metrics_path = quality_root / "roi_metrics.json"
+    provenance_path = quality_root / "provenance.json"
+    if not (roi_metrics_path.exists() and provenance_path.exists()):
+        return None
+    payload = read_json(provenance_path) | read_json(roi_metrics_path)
+    payload.setdefault(
+        "metric_sources",
+        {
+            "lpips": "proxy_mean_absolute_error_only",
+            "dists": "proxy_mean_absolute_error_only",
+        },
+    )
+    payload.setdefault(
+        "verdict",
+        build_single_run_verdict(payload["metric_sources"]),
+    )
+    payload.setdefault("roi_montage_path", None)
+    return payload
+
+
 def render_single_run_summary(provenance: dict, roi_metrics: dict) -> str:
     return "\n".join(
         [
@@ -145,9 +212,14 @@ def render_single_run_summary(provenance: dict, roi_metrics: dict) -> str:
             "",
             f"- output_tag: {provenance['output_tag']}",
             f"- phase2_profile: {provenance.get('phase2_profile')}",
+            f"- config_path: {provenance['config_path']}",
             f"- heldout_full_frame_psnr: {roi_metrics['heldout_full_frame']['psnr']:.4f}",
             f"- heldout_roi_psnr: {roi_metrics['heldout_roi']['psnr']:.4f}",
+            f"- metric_source_lpips: {roi_metrics['metric_sources']['lpips']}",
+            f"- metric_source_dists: {roi_metrics['metric_sources']['dists']}",
+            f"- verdict: {roi_metrics['verdict']['status']}",
             f"- frame_count_with_roi: {roi_metrics['frame_count_with_roi']}",
+            f"- roi_montage: {roi_metrics.get('roi_montage_path', 'n/a')}",
         ]
     )
 
@@ -161,10 +233,104 @@ def render_compare_markdown(payload: dict) -> str:
             f"- output_tag_b: {payload['output_tag_b']}",
             f"- recommended_tag: {payload['recommended_tag']}",
             f"- reason: {payload['reason']}",
+            f"- verdict: {payload['verdict']['status']}",
             f"- full_frame_delta_psnr: {payload['full_frame_delta']['psnr']:.4f}",
             f"- roi_delta_psnr: {payload['roi_delta']['psnr']:.4f}",
         ]
     )
+
+
+def write_roi_crop_artifacts(
+    quality_root: Path,
+    frame_id: str,
+    gt_crop: np.ndarray,
+    pred_crop: np.ndarray,
+) -> dict[str, str]:
+    roi_root = quality_root / "roi_crops" / "heldout"
+    roi_root.mkdir(parents=True, exist_ok=True)
+    gt_path = roi_root / f"{frame_id}_gt.png"
+    pred_path = roi_root / f"{frame_id}_pred.png"
+    compare_path = roi_root / f"{frame_id}_compare.png"
+    Image.fromarray(gt_crop).save(gt_path)
+    Image.fromarray(pred_crop).save(pred_path)
+    Image.fromarray(np.concatenate([gt_crop, pred_crop], axis=1)).save(compare_path)
+    return {
+        "gt": str(gt_path),
+        "pred": str(pred_path),
+        "compare": str(compare_path),
+    }
+
+
+def write_roi_montage(quality_root: Path, strips: list[np.ndarray]) -> str | None:
+    if not strips:
+        return None
+    width = max(strip.shape[1] for strip in strips)
+    height = sum(strip.shape[0] for strip in strips)
+    canvas = np.zeros((height, width, 3), dtype=np.uint8)
+    cursor = 0
+    for strip in strips:
+        strip_height, strip_width = strip.shape[:2]
+        canvas[cursor : cursor + strip_height, :strip_width] = strip
+        cursor += strip_height
+    montage_path = quality_root / "roi_crops" / "heldout_montage.png"
+    montage_path.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(canvas).save(montage_path)
+    return str(montage_path)
+
+
+def build_single_run_verdict(metric_sources: dict[str, str]) -> dict:
+    return {
+        "status": "needs-human-review",
+        "reason": "single-run smoke report does not satisfy compare, CLIP, or human review gates yet",
+        "missing_requirements": [
+            "compare against a baseline output tag",
+            f"ROI LPIPS source: {metric_sources['lpips']}",
+            f"ROI DISTS source: {metric_sources['dists']}",
+            "CLIP-on-BTS or task proxy not computed",
+            "human side-by-side review pending",
+        ],
+    }
+
+
+def build_compare_verdict(base: dict, candidate: dict, recommended_tag: str) -> dict:
+    roi_psnr_delta = candidate["heldout_roi"]["psnr"] - base["heldout_roi"]["psnr"]
+    roi_ssim_delta = candidate["heldout_roi"]["ssim"] - base["heldout_roi"]["ssim"]
+    full_frame_psnr_delta = candidate["heldout_full_frame"]["psnr"] - base["heldout_full_frame"]["psnr"]
+    lpips_available = (
+        base["metric_sources"]["lpips"] == "lpips" and candidate["metric_sources"]["lpips"] == "lpips"
+    )
+    dists_available = (
+        base["metric_sources"]["dists"] == "dists" and candidate["metric_sources"]["dists"] == "dists"
+    )
+    if roi_psnr_delta < 0.0 and roi_ssim_delta < 0.0:
+        return {"status": "kill", "reason": "ROI regressed in smoke compare", "missing_requirements": []}
+    if full_frame_psnr_delta < -0.05:
+        return {"status": "kill", "reason": "unsafe full-frame PSNR regression", "missing_requirements": []}
+    if (
+        recommended_tag == candidate["output_tag"]
+        and lpips_available
+        and dists_available
+        and candidate["heldout_roi"].get("lpips", float("inf")) < base["heldout_roi"].get("lpips", float("inf"))
+        and candidate["heldout_roi"].get("dists", float("inf")) < base["heldout_roi"].get("dists", float("inf"))
+    ):
+        return {
+            "status": "promote",
+            "reason": "ROI perceptual metrics improved with safe full-frame delta",
+            "missing_requirements": [
+                "CLIP-on-BTS or task proxy not computed",
+                "human side-by-side review pending",
+            ],
+        }
+    return {
+        "status": "needs-human-review",
+        "reason": "smoke compare is inconclusive or proxy-only",
+        "missing_requirements": [
+            f"ROI LPIPS source: {candidate['metric_sources']['lpips']}",
+            f"ROI DISTS source: {candidate['metric_sources']['dists']}",
+            "CLIP-on-BTS or task proxy not computed",
+            "human side-by-side review pending",
+        ],
+    }
 
 
 def evaluate_single_run(
@@ -179,10 +345,15 @@ def evaluate_single_run(
     if policy.get("pipeline_name") != pipeline_name:
         raise ValueError(f"policy pipeline_name mismatch: {policy.get('pipeline_name')} != {pipeline_name}")
     roi_manifest = load_roi_manifest(roi_manifest_path)
+    require_roi_scene(roi_manifest, scene_id)
+    metric_context = build_metric_context()
     scene_root = processed_data_root(project_root) / scene_id
     scene_manifest_path = scene_root / "manifest.json"
     manifest = read_json(scene_manifest_path)
     run_root = pipeline_root(project_root, scene_id, pipeline_name, output_tag)
+    existing_quality_lab = load_existing_quality_lab(run_root)
+    if existing_quality_lab is not None:
+        return existing_quality_lab
     validation_metrics_path = run_root / "03_render_eval" / "validation" / "render_metrics.json"
     heldout_render_root = run_root / "03_render_eval" / "renders" / "heldout"
     target_render_root = run_root / "03_render_eval" / "renders" / "target"
@@ -199,7 +370,11 @@ def evaluate_single_run(
     )
     validation_payload = read_json(validation_metrics_path)
     roi_items = []
+    full_frame_items = []
     per_frame = []
+    roi_strips = []
+    quality_root = run_root / "quality_lab"
+    quality_root.mkdir(parents=True, exist_ok=True)
     for frame in manifest["frames"]:
         if frame["split"] != "heldout":
             continue
@@ -210,21 +385,39 @@ def evaluate_single_run(
         validate_roi_bounds(gt, roi)
         validate_roi_bounds(pred, roi)
         validate_roi_bounds(mask, roi)
-        metric = compare_images(crop_rgb(gt, roi), crop_rgb(pred, roi), crop_gray(mask, roi))
+        gt_crop = crop_rgb(gt, roi)
+        pred_crop = crop_rgb(pred, roi)
+        mask_crop = crop_gray(mask, roi)
+        full_frame_metric = compare_images_with_optional_metrics(gt, pred, mask, metric_context)
+        metric = compare_images_with_optional_metrics(gt_crop, pred_crop, mask_crop, metric_context)
+        artifacts = write_roi_crop_artifacts(quality_root, frame["frame_id"], gt_crop, pred_crop)
         roi_items.append(metric)
-        per_frame.append({"frame_id": frame["frame_id"], "roi": list(roi), "metrics": metric})
+        full_frame_items.append(full_frame_metric)
+        roi_strips.append(np.concatenate([gt_crop, pred_crop], axis=1))
+        per_frame.append(
+            {
+                "frame_id": frame["frame_id"],
+                "roi": list(roi),
+                "metrics": metric,
+                "artifacts": artifacts,
+            }
+        )
     if not per_frame:
         raise ValueError(f"no heldout ROI frames were evaluated for scene: {scene_id}")
+    roi_montage_path = write_roi_montage(quality_root, roi_strips)
     roi_metrics = {
         "scene_id": scene_id,
         "output_tag": output_tag,
         "frame_count_with_roi": len(per_frame),
         "heldout_full_frame": resolve_heldout_full_frame_metrics(validation_payload),
+        "heldout_full_frame_eval": reduce_metrics(full_frame_items),
         "heldout_roi": reduce_metrics(roi_items),
         "per_frame": per_frame,
+        "metric_sources": metric_context["metric_sources"],
+        "roi_manifest_path": str(roi_manifest_path),
+        "roi_montage_path": roi_montage_path,
     }
-    quality_root = run_root / "quality_lab"
-    quality_root.mkdir(parents=True, exist_ok=True)
+    roi_metrics["verdict"] = build_single_run_verdict(roi_metrics["metric_sources"])
     write_json(quality_root / "provenance.json", provenance)
     write_json(quality_root / "roi_metrics.json", roi_metrics)
     write_text(quality_root / "summary.md", render_single_run_summary(provenance, roi_metrics))
@@ -268,9 +461,18 @@ def compare_runs(
             "ssim": candidate["heldout_roi"]["ssim"] - base["heldout_roi"]["ssim"],
             "lpips_proxy": candidate["heldout_roi"]["lpips_proxy"] - base["heldout_roi"]["lpips_proxy"],
         },
+        "metric_sources": {
+            "a": base["metric_sources"],
+            "b": candidate["metric_sources"],
+        },
         "recommended_tag": recommended_tag,
         "reason": reason,
     }
+    if "lpips" in base["heldout_roi"] and "lpips" in candidate["heldout_roi"]:
+        payload["roi_delta"]["lpips"] = candidate["heldout_roi"]["lpips"] - base["heldout_roi"]["lpips"]
+    if "dists" in base["heldout_roi"] and "dists" in candidate["heldout_roi"]:
+        payload["roi_delta"]["dists"] = candidate["heldout_roi"]["dists"] - base["heldout_roi"]["dists"]
+    payload["verdict"] = build_compare_verdict(base, candidate, recommended_tag)
     compare_root = pipeline_root(project_root, scene_id, pipeline_name, output_tag_a).parent / "quality_lab_compares"
     compare_root.mkdir(parents=True, exist_ok=True)
     slug = f"compare_{output_tag_a}__vs__{output_tag_b}"

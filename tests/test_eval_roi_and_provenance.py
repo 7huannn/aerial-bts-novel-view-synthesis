@@ -100,6 +100,12 @@ class EvalRoiAndProvenanceTest(unittest.TestCase):
             self.assertEqual(payload["frame_count_with_roi"], 1)
             self.assertEqual(payload["num_target_images"], 3)
             self.assertIn("sample_hashes", payload)
+            self.assertEqual(payload["metric_sources"]["lpips"], "proxy_mean_absolute_error_only")
+            self.assertEqual(payload["metric_sources"]["dists"], "proxy_mean_absolute_error_only")
+            self.assertEqual(payload["verdict"]["status"], "needs-human-review")
+            self.assertTrue(payload["roi_montage_path"])
+            self.assertTrue(Path(payload["roi_montage_path"]).exists())
+            self.assertTrue(Path(payload["per_frame"][0]["artifacts"]["compare"]).exists())
             self.assertTrue((run_root.parent / "quality_lab/provenance.json").exists())
             self.assertTrue((run_root.parent / "quality_lab/roi_metrics.json").exists())
             self.assertTrue((run_root.parent / "quality_lab/summary.md").exists())
@@ -167,6 +173,69 @@ class EvalRoiAndProvenanceTest(unittest.TestCase):
             )
 
             with self.assertRaisesRegex(ValueError, "no heldout ROI frames"):
+                evaluate_single_run(
+                    project_root=root,
+                    scene_id="scene_a",
+                    pipeline_name="phase2_real",
+                    output_tag="tag-a",
+                    policy_path=policy_path,
+                    roi_manifest_path=roi_manifest_path,
+                )
+
+    def test_evaluate_single_run_fails_cleanly_when_roi_scene_is_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scene_root = root / "outputs/processed/scene_a"
+            (scene_root / "undistorted").mkdir(parents=True, exist_ok=True)
+            Image.new("RGB", (8, 6), color=(50, 100, 150)).save(scene_root / "undistorted/frame_001.png")
+            (scene_root / "manifest.json").write_text(
+                json.dumps(
+                    {
+                        "scene_id": "scene_a",
+                        "source_scene": str(root / "VAI_NVS_DATA/scene_a"),
+                        "frames": [
+                            {
+                                "frame_id": "frame_001",
+                                "split": "heldout",
+                                "image_path": "undistorted/frame_001.png",
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            run_root = root / "outputs/runs/scene_a/phase2_real/tag-a/03_render_eval"
+            (run_root / "renders/heldout").mkdir(parents=True, exist_ok=True)
+            (run_root / "renders/target").mkdir(parents=True, exist_ok=True)
+            (run_root / "validation").mkdir(parents=True, exist_ok=True)
+            Image.new("RGB", (8, 6), color=(50, 100, 150)).save(run_root / "renders/heldout/frame_001.png")
+            Image.new("RGB", (8, 6), color=(10, 20, 30)).save(run_root / "renders/target/0001.png")
+            (run_root / "validation/render_metrics.json").write_text(
+                json.dumps(
+                    {
+                        "metrics": {
+                            "heldout": {"psnr": 21.0, "ssim": 0.91, "lpips_proxy": 0.05},
+                            "heldout_full_frame": {"psnr": 20.8, "ssim": 0.905, "lpips_proxy": 0.051},
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            policy_path = root / "policy.json"
+            policy_path.write_text(
+                json.dumps(
+                    {
+                        "pipeline_name": "phase2_real",
+                        "final_scene_order": ["scene_a"],
+                        "scenes": {"scene_a": {"phase2_profile": "aa", "output_tag": "tag-a"}},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            roi_manifest_path = root / "roi_manifest.json"
+            roi_manifest_path.write_text(json.dumps({}), encoding="utf-8")
+
+            with self.assertRaisesRegex(ValueError, "Update optimize/roi_manifest.json"):
                 evaluate_single_run(
                     project_root=root,
                     scene_id="scene_a",
@@ -269,6 +338,7 @@ class EvalRoiAndProvenanceTest(unittest.TestCase):
             compare_root = root / "outputs/runs/scene_a/phase2_real/quality_lab_compares"
             self.assertEqual(payload["output_tag_a"], "tag-a")
             self.assertEqual(payload["output_tag_b"], "tag-b")
+            self.assertIn(payload["verdict"]["status"], {"kill", "needs-human-review", "promote"})
             self.assertTrue((compare_root / "compare_tag-a__vs__tag-b.json").exists())
             self.assertTrue((compare_root / "compare_tag-a__vs__tag-b.md").exists())
 

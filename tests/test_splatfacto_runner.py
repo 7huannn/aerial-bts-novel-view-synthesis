@@ -44,6 +44,48 @@ class SplatfactoRunnerCommandTest(unittest.TestCase):
         )
         self.assertNotIn("--masks-path", command)
 
+    def test_build_ns_train_command_can_disable_absgrad(self) -> None:
+        command = build_ns_train_command(
+            ns_train=Path("/tmp/ns-train"),
+            export_root=Path("/tmp/export"),
+            train_output_root=Path("/tmp/out"),
+            scene_id="demo",
+            project_name="demo",
+            safe_settings={
+                "max_num_iterations": 1000,
+                "steps_per_save": 100,
+                "steps_per_eval_image": 100,
+                "steps_per_eval_all_images": 1000,
+            },
+            extra_train_args=None,
+            use_masks=False,
+            use_absgrad=False,
+        )
+        idx = command.index("--pipeline.model.use-absgrad")
+        self.assertEqual(command[idx + 1], "False")
+
+    def test_build_ns_train_command_can_use_custom_method_and_checkpoint(self) -> None:
+        command = build_ns_train_command(
+            ns_train=Path("/tmp/ns-train"),
+            export_root=Path("/tmp/export"),
+            train_output_root=Path("/tmp/out"),
+            scene_id="demo",
+            project_name="demo",
+            safe_settings={
+                "max_num_iterations": 1000,
+                "steps_per_save": 100,
+                "steps_per_eval_image": 100,
+                "steps_per_eval_all_images": 1000,
+            },
+            extra_train_args=["--pipeline.datamanager.use-mixed-roi-training", "True"],
+            use_masks=True,
+            method_name="breakout-roi-joint-v1",
+            load_checkpoint=Path("/tmp/base.ckpt"),
+        )
+        self.assertEqual(command[1], "breakout-roi-joint-v1")
+        self.assertIn("--load-checkpoint", command)
+        self.assertIn("/tmp/base.ckpt", command)
+
     def test_ensure_config_dataset_path_links_missing_probe_export(self) -> None:
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
