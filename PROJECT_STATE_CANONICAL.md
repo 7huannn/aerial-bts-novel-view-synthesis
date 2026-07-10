@@ -450,19 +450,166 @@ No Git ref requires review; branch deletion still needs separate approval/bundle
 
 # Backup and Recovery Plan
 
-After exact approval/unchanged manifest hash: record state; commit `chore: snapshot project before top5 cleanup`; tag `pre-top5-cleanup-<UTC_TIMESTAMP>`; create/verify all-ref bundle and external archive; record checksums/counts/sizes; delete only safe paths; validate imports/tests/dry-runs/checkpoints/scenes/evaluator/submission; restore on failure.
+Exact approval was received with the deletion manifest unchanged at SHA-256 `731e7253d73e4e160dea9375af7f0fba587aac6bbdf3a4d8c4a654caa3a9fb7a`.
 
-No snapshot/tag/bundle/external backup yet because approval is absent.
+- Snapshot commit: `6206cf2bd62bccbbca9da2bf138dd3ea44b381c6` (`chore: snapshot project before top5 cleanup`).
+- Annotated tag: `pre-top5-cleanup-20260710T125107Z`.
+- All-refs bundle: `/media/thuan/Workspace/backups/aerial-bts-nvs-top5-20260710T125107Z/aerial-bts-nvs-all-refs.bundle`.
+- Bundle SHA-256: `83d03fff37e4a1654e452b9e8687211cad1a11430910707917c00d0cf6b51bb6`; `git bundle verify` passed and reported complete history.
+- External-to-project archive: `/media/thuan/Workspace/backups/aerial-bts-nvs-top5-20260710T125107Z/aerial-bts-nvs-approved-deletions-and-state.tar.zst` (stored outside the project but on the same `/media/thuan/Workspace` filesystem).
+- Archive size: 46,853,935,554 bytes; SHA-256 `0c8552661987f0b6d9dc9fccfbffc368817f35def70de77c05fa4eb35dd021ec`.
+- Inventory: 85 approved roots, 19,297 files, 1,079 directories, 69,405,918,489 inventoried file bytes, and 20,387 archive entries. Inventory and archive listing are under the backup directory's `backup_control/` directory.
+- Verification: independent archive checksum passed; full archive listing opened successfully; canonical record, both manifests, bundle, and inventory were present; a real artifact extraction matched SHA-256 `27d4db27377f3fc14386ac2291e9aa65934ed4ffc3a9befbb277674f253bb8a1` before deletion.
+
+The verified snapshot, bundle, archive, checksum, and inventory are the recovery sources. On any post-deletion validation failure, restore affected approved paths from the archive and re-run validation before continuing.
 
 # Final Project State
 
-Phase A consolidated Git/filesystem state, selected five families, and prepared manifests. Only allowed Phase A documents were added. Final stop: retain baselines/joint2k reference, close Splatfacto tuning, require approval for materially different architecture.
+Phase B backup gates passed. The exact approved Top-5 remains: mature per-scene production baselines; validated ROI-joint 2k reference; ROI evaluation/provenance/artifact ledger; submission/render pipeline; core checkpoint/run safety infrastructure. Controlled deletion is authorized only for the 85 safe manifest rows; the two unknown `outputs_server` paths remain protected.
 
 Exact approval phrase:
 
 `APPROVE TOP5 AND EXECUTE CONTROLLED CLEANUP`
 
 Similar wording is not approval.
+
++## Phase B Controlled Cleanup Record
+
+### Approved Top-5
+
+1. Mature per-scene production baselines.
+2. Validated ROI-joint 2k reference.
+3. ROI evaluation/provenance/artifact ledger.
+4. Submission/render pipeline.
+5. Core checkpoint/run safety infrastructure.
+
+### Final Retained State
+
+All 54 paths in cleanup/proposed_retention_manifest.tsv resolve after cleanup. They cover 14 production/reference/manifest run roots; raw, processed, camera, calibration, and test-pose data; scaffold/environment evidence; ROI evaluation and artifact ledgers; final submission artifacts and scripts; source, tests, configuration, plans, documentation, Git history, and cleanup control documents. cleanup/executed_deletion_manifest.tsv is additionally retained as the authoritative execution audit. The two human-review paths, outputs_server/raw and outputs_server/processed, remain untouched.
+
+### Actual Deleted Paths
+
+Exactly 85 approved paths were deleted; no source, configuration, test, or competition-manifest path was deleted. The required columns and per-path recovery notes are also recorded in cleanup/executed_deletion_manifest.tsv.
+
+- `outputs/runs/hcm0031_public/big3dgs_gate/phase2-a5000-big-20k-localtest`
+- `outputs/runs/hcm0031_public/big3dgs_gate/phase2-a5000-big-8k-localtest`
+- `outputs/runs/hcm0031_public/big3dgs_gate/phase2-a5000-big-smoke-2k-localtest`
+- `outputs/runs/hcm0031_public/big3dgs_gate/phase2-local-big-smoke-2k`
+- `outputs/runs/hcm0031_public/phase1_real/phase1-real-qfix-10k`
+- `outputs/runs/hcm0031_public/phase1_real/phase1-real-qfix-1k`
+- `outputs/runs/hcm0031_public/phase1_real/phase1-real-qfix-30k`
+- `outputs/runs/hcm0031_public/phase1_real/phase1-real-qfix-5k`
+- `outputs/runs/hcm0031_public/phase2_real/phase2-aa-10k`
+- `outputs/runs/hcm0031_public/phase2_real/phase2-aa-30k`
+- `outputs/runs/hcm0031_public/phase2_real/phase2-aa-50k`
+- `outputs/runs/hcm0031_public/phase2_real/phase2-aa-5k`
+- `outputs/runs/hcm0031_public/phase2_real/phase2-aa-bilateral-30k`
+- `outputs/runs/hcm0031_public/phase2_real/phase2-aa-bilateral-5k`
+- `outputs/runs/hcm0031_public/phase2_real/phase2-aa-bilateral-debug-1`
+- `outputs/runs/hcm0031_public/phase2_real/phase2-aa-nomask-30k-public-v1`
+- `outputs/runs/hcm0031_public/phase2_real/phase2-aa-nomask-bilateral-lessdown-30k-public-v1`
+- `outputs/runs/hcm0031_public/phase2_real/phase2-aa-nomask-fps-lessdown-30k-public-v1`
+- `outputs/runs/hcm0031_public/phase2_real/phase2-aa-nomask-lessdown-30k-public-v1`
+- `outputs/runs/hcm0031_public/phase2_real/phase2-aa-nomask-lowcull-30k-public-v1`
+- `outputs/runs/hcm0249_private/phase1_real/phase1-real-qfix-10k`
+- `outputs/runs/hcm0249_private/phase2_real/breakout-local-smoke-v0`
+- `outputs/runs/hcm0249_private/phase2_real/breakout-roi-geometry-v1-hcm0249-2k-a`
+- `outputs/runs/hcm0249_private/phase2_real/breakout-roi-geometry-v1-hcm0249-dryrun-a`
+- `outputs/runs/hcm0249_private/phase2_real/breakout-roi-geometry-v1-hcm0249-verify-20-a`
+- `outputs/runs/hcm0249_private/phase2_real/breakout-roi-joint-v1-hcm0249-2k-a`
+- `outputs/runs/hcm0249_private/phase2_real/breakout-roi-joint-v1-hcm0249-2k-model-only-dryrun-v1`
+- `outputs/runs/hcm0249_private/phase2_real/breakout-roi-joint-v1-hcm0249-4k-a`
+- `outputs/runs/hcm0249_private/phase2_real/breakout-roi-joint-v1-hcm0249-4k-dryrun-v1`
+- `outputs/runs/hcm0249_private/phase2_real/breakout-roi-joint-v1-hcm0249-model-only-dryrun-v1`
+- `outputs/runs/hcm0249_private/phase2_real/breakout-roi-joint-v1-hcm0249-verify-20-a`
+- `outputs/runs/hcm0249_private/phase2_real/breakout-roi-joint-v1-hcm0249-verify-20-b`
+- `outputs/runs/hcm0249_private/phase2_real/breakout-roi-joint-v1-hcm0249-verify-final-20-a`
+- `outputs/runs/hcm0249_private/phase2_real/breakout-roi-joint-v1-hcm0249-verify-update-20-a`
+- `outputs/runs/hcm0249_private/phase2_real/breakout-subject-centric-v1-hcm0249-10k-a`
+- `outputs/runs/hcm0249_private/phase2_real/breakout-subject-centric-v1-hcm0249-10k-b`
+- `outputs/runs/hcm0249_private/phase2_real/breakout-subject-centric-v1-hcm0249-3k-a`
+- `outputs/runs/hcm0249_private/phase2_real/breakout-subject-centric-v1-hcm0249-3k-b`
+- `outputs/runs/hcm0249_private/phase2_real/breakout-subject-centric-v1-hcm0249-5k-a`
+- `outputs/runs/hcm0249_private/phase2_real/phase2-aa-1k`
+- `outputs/runs/hcm0249_private/phase2_real/phase2-aa-30k`
+- `outputs/runs/hcm0254_private/phase2_real/phase2-aa-1k`
+- `outputs/runs/hcm0254_private/phase2_real/phase2-aa-30k`
+- `outputs/runs/hcm0254_private/phase2_real/phase2-aa-splitfix-30k`
+- `outputs/runs/hcm0276_private/phase2_real/phase2-aa-1k`
+- `outputs/runs/hcm0276_private/phase2_real/phase2-aa-20k`
+- `outputs/runs/hcm0276_private/phase2_real/phase2-aa-30k`
+- `outputs/runs/hcm0276_private/phase2_real/phase2-aa-splitfix-30k`
+- `outputs/runs/hcm1439_private/phase2_real/phase2-aa-1k`
+- `outputs/runs/hcm1439_private/phase2_real/phase2-aa-30k`
+- `outputs/runs/hni0131_private/hybrid_selector/cmp-hni0131-12`
+- `outputs/runs/hni0131_private/hybrid_selector/smoke-cli`
+- `outputs/runs/hni0131_private/hybrid_selector/smoke-task3`
+- `outputs/runs/hni0131_private/hybrid_selector/smoke-task4`
+- `outputs/runs/hni0131_private/phase2_real/breakout-local-smoke-v0`
+- `outputs/runs/hni0131_private/phase2_real/breakout-local-smoke-v1`
+- `outputs/runs/hni0131_private/phase2_real/breakout-subject-centric-v1-dryrun-20260709a`
+- `outputs/runs/hni0131_private/phase2_real/breakout-subject-centric-v1-smoke-a`
+- `outputs/runs/hni0131_private/phase2_real/breakout-subject-centric-v1-stageb-dryrun-20260709a`
+- `outputs/runs/hni0131_private/phase2_real/phase2-aa-1k`
+- `outputs/runs/hni0131_private/phase2_real/phase2-aa-30k`
+- `outputs/runs/hni0131_private/phase2_real/phase2-aa-control-splitfix-30k`
+- `outputs/runs/hni0131_private/phase2_real/phase2-aa-mixed-stageb-5k-smoke`
+- `outputs/runs/hni0131_private/phase2_real/phase2-aa-mixed-stageb-5k-v1`
+- `outputs/runs/hni0131_private/phase2_real/phase2-aa-roi-stageb-30k`
+- `outputs/runs/hni0131_private/phase2_real/phase2-aa-roi-stageb-30k-debug`
+- `outputs/runs/hni0131_private/phase2_real/phase2-aa-roi-stageb-30k-debug2`
+- `outputs/runs/hni0131_private/phase2_real/phase2-aa-roi-stageb-30k-v2`
+- `outputs/runs/hni0131_private/phase2_real/phase2-aa-roi-stageb-30k-v4`
+- `outputs/runs/hni0131_private/phase2_real/phase2-aa-splitfix-30k`
+- `outputs/runs/hni0131_private/phase2_real/stageb-smoke-hni0131`
+- `outputs/runs/hni0265_private/hybrid_selector/cmp-hni0265-12`
+- `outputs/runs/hni0265_private/phase2_real/phase2-aa-1k`
+- `outputs/runs/hni0265_private/phase2_real/phase2-aa-30k`
+- `outputs/runs/hni0265_private/phase2_real/phase2-aa-splitfix-30k`
+- `outputs/runs/hni0265_private/phase2_real/stageb-smoke-hni0265`
+- `outputs/runs/hni0366_private/phase2_real/phase2-aa-1k`
+- `outputs/runs/hni0366_private/phase2_real/phase2-aa-30k`
+- `outputs/runs/hni0366_private/phase2_real/phase2-aa-splitfix-30k`
+- `outputs/runs/hni0437_private/phase2_real/phase2-aa-1k`
+- `outputs/runs/hni0437_private/phase2_real/phase2-aa-30k`
+- `outputs/runs/hni0437_private/phase2_real/phase2-aa-splitfix-30k`
+- `outputs_server/runs/hcm0031_public/phase2_real/phase2-aa-nomask-bilateral-lessdown-30k-public-v1`
+- `outputs_server/runs/hcm1439_private/phase2_real/phase2-aa-nomask-fps-lessdown-4090-40k`
+- `.pytest_cache`
+
+### Deletion and Storage Result
+
+- Deletion operations: 85 succeeded, 0 failed.
+- Approved logical bytes removed: 69,405,918,662.
+- Estimated physical recovery before cleanup: 53,880,369,152 bytes.
+- Actual project allocated-byte recovery: 53,885,702,144 bytes (5,332,992 bytes above estimate); filesystem available-space delta corroborated 53,885,657,088 bytes.
+- Final project size: 37,614,240,302 apparent bytes; 37,675,003,904 allocated bytes.
+
+### Validation Results
+
+- Python compile: passed for src, scripts, and tests.
+- Imports: representative common, ROI geometry/joint, phase-2, phase-3, and CLI modules passed. An initial validation command named nonexistent aerial_bts_nvs.checkpoint_io; the module was absent in the protected snapshot, so the command was corrected and no restoration was required.
+- Tests: 129/129 passed via standard-library unittest discovery.
+- CLI dry-runs: package help, ROI evaluator help, and submission-finalizer help passed; no training or quality rendering ran.
+- Checkpoints: 14/14 retained checkpoint ZIP headers/serialization metadata inspected successfully, including all eight mature scene selections and both ROI-joint references.
+- Required scene coverage: 8/8 private scenes are ready; retained source scenes, test poses, run roots, target renders, and final scene roots resolve.
+- Cameras/calibration: 8/8 retained camera files and 8/8 private test-pose files resolve.
+- Evaluator/provenance: ROI manifest, ROI-joint references, comparison ledgers, and evaluator script resolve.
+- Submission pipeline: all eight inputs in final/_reports/phase3_manifest.json resolve; the competition manifest is unchanged from the protected snapshot.
+- Manifest checks: 54/54 retained paths resolve, 85/85 approved deletion paths are absent, and 2/2 human-review paths remain.
+
+### Git and Recovery Metadata
+
+- Pre-cleanup commit: 6206cf2bd62bccbbca9da2bf138dd3ea44b381c6.
+- Pre-cleanup tag: pre-top5-cleanup-20260710T125107Z.
+- Cleanup commit: pending until this canonical record and the executed manifest are committed; its exact hash will be recorded in an immediate follow-up metadata commit without rewriting history.
+- Backup and bundle paths/checksums are recorded in **Backup and Recovery Plan** above.
+
+### Unresolved Risks and Stopping Point
+
+The two unknown outputs_server data roots still require human lineage review. The HCM control legacy metric/hash conflict, unidentified informal no-downscale artifact, and unlocked runtime versions remain unresolved. The archive is outside the project but on the same filesystem, so an independent-volume copy would improve disaster tolerance.
+
+The project stops at a consolidated, validated Top-5 state. Existing Splatfacto checkpoint refinement is closed as the main score-80+ strategy; ROI-joint 2k remains only a validated minor-improvement/evaluator reference. The only allowed next architecture direction is the materially different direction stated in **Allowed Next Architecture Direction**. Closed experiments in **Closed Directions — DO NOT REPEAT** must not be repeated without the documented reopening evidence.
 
 # Changelog
 
