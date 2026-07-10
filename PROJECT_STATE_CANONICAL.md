@@ -602,7 +602,7 @@ Exactly 85 approved paths were deleted; no source, configuration, test, or compe
 
 - Pre-cleanup commit: 6206cf2bd62bccbbca9da2bf138dd3ea44b381c6.
 - Pre-cleanup tag: pre-top5-cleanup-20260710T125107Z.
-- Cleanup commit: pending until this canonical record and the executed manifest are committed; its exact hash will be recorded in an immediate follow-up metadata commit without rewriting history.
+- Cleanup commit: `3d4b8a8c0cd728c56689efc85612359aa3e8c315` (`chore: retain top5 project state and remove obsolete artifacts`).
 - Backup and bundle paths/checksums are recorded in **Backup and Recovery Plan** above.
 
 ### Unresolved Risks and Stopping Point
@@ -615,3 +615,4 @@ The project stops at a consolidated, validated Top-5 state. Existing Splatfacto 
 
 - 2026-07-10: Phase A consolidation created after all-ref, storage, checkpoint, config, metric, provenance/runtime, visual, manifest, and dependency audit. No deletion or experiment performed.
 - 2026-07-10: Standard-library test discovery ran 129 tests successfully. The environment has no `pytest` module, so `unittest` is the canonical validation command.
+- 2026-07-10: Approved Phase B cleanup deleted 85 exact manifest paths with zero failures after verified snapshot, tag, bundle, and external archive; all post-cleanup validation passed and 53,885,702,144 allocated bytes were recovered.
