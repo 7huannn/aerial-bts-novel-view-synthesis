@@ -470,9 +470,12 @@ def run_phase2_real(
     base_output_tag: str | None = None,
     base_checkpoint_path: Path | None = None,
     refinement_num_iterations: int | None = None,
+    production_all_images: bool = False,
 ) -> None:
     if phase2_profile not in PHASE2_PROFILES:
         raise ValueError(f"Unknown phase2 profile: {phase2_profile}")
+    if production_all_images and phase2_profile in {BREAKOUT_ROI_JOINT_PROFILE, BREAKOUT_ROI_GEOMETRY_PROFILE}:
+        raise ValueError("production_all_images is only supported for from-scratch profiles, not checkpoint refinement.")
     requested_iterations = resolve_phase2_requested_iterations(
         phase2_profile=phase2_profile,
         max_num_iterations=max_num_iterations,
@@ -653,4 +656,5 @@ def run_phase2_real(
         load_checkpoint=load_checkpoint,
         dry_run_extra_lines=dry_run_extra_lines,
         comparison_ref=comparison_ref,
+        production_all_images=production_all_images,
     )

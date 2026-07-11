@@ -31,6 +31,7 @@ def run_splatfacto_pipeline(
     load_checkpoint: Path | None = None,
     dry_run_extra_lines: list[str] | None = None,
     comparison_ref: dict | None = None,
+    production_all_images: bool = False,
 ) -> None:
     processed_root = processed_data_root(project_root)
     scenes = [processed_root / scene_id] if scene_id else sorted(path for path in processed_root.iterdir() if path.is_dir())
@@ -84,7 +85,9 @@ def run_splatfacto_pipeline(
         reports_root.mkdir(parents=True, exist_ok=True)
 
         log_pipeline_progress(pipeline_name, manifest["scene_id"], "1/3 export")
-        export_info = export_scene_for_splatfacto(manifest_path, export_root)
+        export_info = export_scene_for_splatfacto(
+            manifest_path, export_root, include_heldout=production_all_images
+        )
         write_json(export_step_root / "export_info.json", export_info)
         training_command = build_ns_train_command(
             ns_train=ns_train,
@@ -136,6 +139,7 @@ def run_splatfacto_pipeline(
                         f"- train_profile: {train_profile}",
                         f"- safe_profile: {safe_profile}",
                         f"- max_num_iterations: {max_num_iterations}",
+                        f"- dataset_mode: {export_info['dataset_mode']}",
                         f"- train_command: {' '.join(shell_quote(arg) for arg in training_command)}",
                         *extra_lines,
                     ]
@@ -147,8 +151,7 @@ def run_splatfacto_pipeline(
         config_path = find_single_file(train_output_root, "config.yml")
         ensure_config_dataset_path(config_path, export_root)
         log_pipeline_progress(pipeline_name, manifest["scene_id"], "3/3 render-eval")
-        subprocess.run(
-            [
+        render_command = [
                 str(ns_python),
                 "-m",
                 "aerial_bts_nvs.pipelines.phase1_real.render_eval_splatfacto",
@@ -162,7 +165,11 @@ def run_splatfacto_pipeline(
                 str(validation_root),
                 "--ns-export-root",
                 str(export_root),
-            ],
+            ]
+        if production_all_images:
+            render_command.append("--production-all-images")
+        subprocess.run(
+            render_command,
             check=True,
             cwd=project_root,
             env=runtime_env,

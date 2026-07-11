@@ -70,6 +70,11 @@ def main() -> None:
     parser.add_argument("--skip-missing-scenes", action="store_true")
     parser.add_argument("--clean-final-scene", action="store_true")
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument(
+        "--production-all-images",
+        action="store_true",
+        help="Train the final production model on both train and heldout organizer images.",
+    )
     args = parser.parse_args()
 
     project_root = Path(args.project_root).resolve()
@@ -109,6 +114,7 @@ def main() -> None:
             skip_prepare=args.skip_prepare,
             safe_profile=args.safe_profile,
             max_jobs=args.max_jobs,
+            production_all_images=args.production_all_images,
         )
         return
     if args.command == "phase2-real":
@@ -127,6 +133,7 @@ def main() -> None:
             base_output_tag=args.base_output_tag,
             base_checkpoint_path=cli_path(args.base_checkpoint_path) if args.base_checkpoint_path else None,
             refinement_num_iterations=args.refinement_num_iterations,
+            production_all_images=args.production_all_images,
         )
         return
     if args.command == "phase2-real-roi-stageb":

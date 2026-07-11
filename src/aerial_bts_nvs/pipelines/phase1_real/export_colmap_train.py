@@ -11,7 +11,7 @@ from ...common.geometry import project_point_for_frame, qvec_to_rotmat, rotmat_t
 from ...common.io import read_json, resolve_from_manifest, write_text
 
 
-def export_scene_for_splatfacto(manifest_path: Path, export_root: Path) -> dict:
+def export_scene_for_splatfacto(manifest_path: Path, export_root: Path, include_heldout: bool = False) -> dict:
     manifest = read_json(manifest_path)
     scene_dir = manifest_path.parent
     context = load_colmap_context(manifest)
@@ -27,7 +27,8 @@ def export_scene_for_splatfacto(manifest_path: Path, export_root: Path) -> dict:
     masks_root.mkdir(parents=True, exist_ok=True)
     sparse_root.mkdir(parents=True, exist_ok=True)
 
-    train_frames = [frame for frame in manifest["frames"] if frame["split"] == "train"]
+    allowed_splits = {"train", "heldout"} if include_heldout else {"train"}
+    train_frames = [frame for frame in manifest["frames"] if frame["split"] in allowed_splits]
     if len(train_frames) < 2:
         raise RuntimeError(f"Scene {manifest['scene_id']} needs at least 2 train frames for phase1-real.")
 
@@ -65,6 +66,7 @@ def export_scene_for_splatfacto(manifest_path: Path, export_root: Path) -> dict:
 
     return {
         "backend": "nerfstudio-splatfacto",
+        "dataset_mode": "production_all_images" if include_heldout else "validation_train_only",
         "scene_id": manifest["scene_id"],
         "train_frame_count": len(train_frames),
         "heldout_frame_count": sum(1 for frame in manifest["frames"] if frame["split"] == "heldout"),

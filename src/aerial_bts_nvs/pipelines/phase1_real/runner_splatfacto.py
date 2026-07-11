@@ -15,6 +15,7 @@ def run_phase1_real(
     skip_prepare: bool,
     safe_profile: str,
     max_jobs: int | None,
+    production_all_images: bool = False,
 ) -> None:
     run_splatfacto_pipeline(
         project_root=project_root,
@@ -32,4 +33,5 @@ def run_phase1_real(
         extra_train_args=None,
         use_masks=True,
         comparison_ref=None,
+        production_all_images=production_all_images,
     )

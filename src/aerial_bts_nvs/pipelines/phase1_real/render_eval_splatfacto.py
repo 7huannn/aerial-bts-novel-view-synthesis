@@ -23,6 +23,7 @@ def main() -> None:
     parser.add_argument("--output-root", required=True)
     parser.add_argument("--validation-root", required=True)
     parser.add_argument("--ns-export-root", required=True)
+    parser.add_argument("--production-all-images", action="store_true")
     args = parser.parse_args()
 
     config_path = Path(args.config_path).resolve()
@@ -122,12 +123,15 @@ def main() -> None:
     (validation_root / "camera_audit.json").write_text(json.dumps(camera_audit, indent=2), encoding="utf-8")
     (validation_root / "camera_audit.md").write_text(format_camera_audit_md(camera_audit), encoding="utf-8")
 
-    (validation_root / "render_metrics.json").write_text(json.dumps({"metrics": metrics, "config_path": str(config_path), "output_root": str(output_root)}, indent=2), encoding="utf-8")
+    validation_kind = "in_sample_diagnostic" if args.production_all_images else "heldout_validation"
+    (validation_root / "render_metrics.json").write_text(json.dumps({"metrics": metrics, "validation_kind": validation_kind, "config_path": str(config_path), "output_root": str(output_root)}, indent=2), encoding="utf-8")
     (validation_root / "render_metrics.md").write_text(
         "\n".join(
             [
                 "# Phase 1-real Validation",
                 "",
+                f"- validation_kind: {validation_kind}",
+                *( ["- warning: heldout images were included in production training; these metrics are not model-selection evidence."] if args.production_all_images else [] ),
                 f"- train_psnr: {metrics['train']['psnr']:.3f}",
                 f"- heldout_full_frame_psnr: {metrics['heldout_full_frame']['psnr']:.3f}",
                 f"- heldout_full_frame_ssim: {metrics['heldout_full_frame']['ssim']:.4f}",
