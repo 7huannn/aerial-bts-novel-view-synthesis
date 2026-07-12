@@ -1,5 +1,3 @@
-plan/
-docs/
 __pycache__/
 *.py[cod]
 .DS_Store
@@ -8,7 +6,6 @@ VAI_NVS_DATA/
 outputs/
 final/
 optimize/
-configs/
 final_bad/
 outputs_server/
 external/

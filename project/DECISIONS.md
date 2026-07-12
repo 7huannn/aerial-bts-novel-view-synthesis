@@ -1,0 +1,110 @@
+# Decision log
+
+Append-only. Supersede an earlier decision with a new entry; do not rewrite the old rationale.
+
+## D-001 — Repository state is the context source
+
+- Date: 2026-07-12
+- Status: active
+- Decision: Every session loads the project harness. Only `project/` contains authoritative conclusions; chat and generated Markdown are non-authoritative.
+- Why: Fragmented plans and reports caused Codex sessions to rediscover work and act on stale conclusions.
+- Consequence: A task that changes knowledge must update the canonical files before handoff. The harness validator blocks new authoritative Markdown namespaces.
+
+## D-002 — Lock input geometry and evaluation split
+
+- Date: 2026-07-06
+- Status: active
+- Decision: Keep organizer calibration, `flip_yz` camera convention, splitfix, real target-pose-driven heldout selection, and no pseudo-target leakage.
+- Why: Alternate conventions collapse quality; pre-splitfix evaluation was inflated/invalid by 4–5 dB.
+- Reopen only with: hash-matched reprojection and same-view evidence proving the current contract wrong, plus explicit approval.
+
+## D-003 — Keep mixed per-scene Splatfacto production baseline
+
+- Date: 2026-07-10
+- Status: active
+- Decision: The current final manifest remains the production submission source. No-mask is selected on six scenes; HCM0249/HCM1439 retain render-complete masked choices; HNI0131 uses lessdown.
+- Why: It is complete and provenance-backed. A ledger-only “best” is not promotable when target renders or matched evidence are missing.
+- Consequence: Challenger work must not mutate `final/` or the phase3 manifest until it passes a registered gate and receives separate approval.
+
+## D-004 — Close Splatfacto checkpoint refinement as the 80+ route
+
+- Date: 2026-07-10
+- Status: active
+- Decision: Stop Stage A, ROI Stage-B, ROI-joint tuning, ROI geometry/growth, checkpoint sweeps, and longer/local knob variants.
+- Why: ROI-joint produced only ~0.26–0.29 dB ROI gain and saturated by 4k; Stage-B and geometry variants regressed full/ROI quality, often severely.
+- Reopen only with: a genuinely different representation or supervision source, not inherited mature geometry or a parameter sweep.
+
+## D-005 — Require matched provenance and native review
+
+- Date: 2026-07-10
+- Status: active
+- Decision: Comparisons require matching scene, split, scope, frame/render hashes, metric implementation, and image geometry. Native-resolution review is mandatory for BTS claims.
+- Why: Legacy HCM caches and stale optimizer runs created convincing but invalid deltas; target counts and optimizer activity do not prove quality.
+- Consequence: Unhashed or cross-version evidence is labeled legacy and cannot promote a model.
+
+## D-006 — Separate production training from model selection
+
+- Date: 2026-07-11
+- Status: active
+- Decision: `--production-all-images` may train final models with train+heldout only after selection. Its heldout metrics are labeled `in_sample_diagnostic` and are never selection evidence.
+- Why: Final training should use all legal organizer supervision, but scoring those same images would leak validation.
+
+## D-007 — Preserve the validated Top-5 and recovery chain
+
+- Date: 2026-07-10
+- Status: active
+- Decision: Retain mature baselines, ROI-joint references, evaluation/provenance ledger, submission pipeline, and checkpoint safety infrastructure. The approved cleanup removed 85 exact paths only.
+- Recovery: snapshot `6206cf2`, tag `pre-top5-cleanup-20260710T125107Z`, bundle SHA-256 `83d03fff37e4a1654e452b9e8687211cad1a11430910707917c00d0cf6b51bb6`, archive SHA-256 `0c8552661987f0b6d9dc9fccfbffc368817f35def70de77c05fa4eb35dd021ec` under `/media/thuan/Workspace/backups/aerial-bts-nvs-top5-20260710T125107Z/`.
+- Consequence: `outputs_server/raw` and `outputs_server/processed` remain protected because lineage is unknown.
+
+## D-008 — Close July 12 challenger families that missed the gate
+
+- Date: 2026-07-12
+- Status: active
+- Decision: RPBG sparse/Gaussian, Zip-NeRF 25k, pose/depth fusion, residual restoration, and static ROI geometry are closed.
+- Why: Each was tested against the public same-view baseline and failed; exact outcomes are EXP-013 through EXP-018.
+- Reopen only with: new supervision or a material representation change that addresses the measured cause, not tuning or longer runs.
+
+## D-009 — FeatSplat-only is the sole open research direction
+
+- Date: 2026-07-12
+- Status: active
+- Decision: Evaluate FeatSplat alone before considering Taming-3DGS. The smoke checkpoint proves mechanics only.
+- Why: FeatSplat changes per-Gaussian appearance to latent features plus an MLP and targets low-overlap NVS. Taming is not natively integrated and would be a large speculative port.
+- Gate: A new human-approved experiment must render the same 50 HCM0031 public target cameras and improve full-frame plus BTS/ROI evidence without a material perceptual regression.
+- Kill: If the first quality pilot lacks signal, close FeatSplat. Do not rescue it with iteration, learning-rate, latent, resolution, densification, or Taming sweeps.
+
+## D-010 — Heavy failed challenger artifacts were cleaned after recording outcomes
+
+- Date: 2026-07-12
+- Status: active
+- Decision: Keep compact logs/scripts and canonical metrics; do not retain all heavy checkpoints/renders for failed challengers.
+- Why: The causal decisions are reproducible from code and recorded numbers; retaining failed multi-GB artifacts adds storage cost without changing the decision.
+- Consequence: Missing heavy output is not evidence that an experiment never ran. Check `EXPERIMENTS.tsv`, Git, retained logs, and cleanup history first.
+
+## D-011 — Consolidate documentation and enforce it with standard library tooling
+
+- Date: 2026-07-12
+- Status: active
+- Decision: Replace root strategy files, `docs/`, `plan/`, `optimize/`, `socre_80/`, and prose reports with this canonical folder. Keep only the root Codex bootstrap and human README.
+- Why: Multiple conventions and duplicated plans contradicted the actual July 12 state.
+- Consequence: `scripts/project_harness.py check` fails when a new authoritative Markdown namespace appears. No documentation framework or dependency is introduced.
+
+## D-012 — Codex-only self-maintaining workflow
+
+- Date: 2026-07-12
+- Status: active
+- Decision: Codex is the only supported assistant. `AGENTS.md` is the sole assistant bootstrap; alternate assistant adapters are removed, and the harness validates this single bootstrap.
+- Start rule: Before every task, Codex runs `python scripts/project_harness.py start` and reads the complete canonical context instead of relying on chat memory.
+- Finish rule: Before every handoff, Codex updates all affected status, progress, experiment, decision, policy, and runbook records, then runs `python scripts/project_harness.py check`.
+- Anti-loop rule: Codex may not repeat a failed, saturated, invalid, completed, or mechanics-only direction without a separately documented material hypothesis, new evidence, and explicit human approval.
+- Why: A single enforced lifecycle keeps accumulated knowledge current across independent Codex sessions without maintaining unused assistant-specific files.
+
+## D-013 — Close FeatSplat and the speculative Taming port
+
+- Date: 2026-07-12
+- Status: active; supersedes D-009.
+- Decision: Do not promote or tune FeatSplat, and do not port Taming-3DGS as a rescue variant.
+- Why: The one approved native-resolution public pilot completed efficiently but scored `20.600378` PSNR versus the matched retained Splatfacto render set at `21.612863`, worsened SSIM and proxy, won `0/50` frames, and visibly introduced gray holes and smeared BTS/background structures.
+- Consequence: Iteration, latent count, resolution, learning rate, densification, checkpoint, seed, private/server scaling, and FeatSplat-plus-Taming variants are the same closed direction unless new evidence satisfies the formal reopen policy.
+- Evidence: EXP-020 and `outputs/challengers/featsplat/hcm0031_public/pilot-latent8-native-15k-eval/gate_result.json`.
