@@ -10,7 +10,9 @@ The project renders known-pose aerial BTS novel views from organizer images, cam
 
 All eight private scenes have mature step-29999 Splatfacto artifacts and a ready final manifest. The existing Splatfacto checkpoint-refinement family is closed as a route to 80+: the strongest valid result was only a small ROI gain, longer refinement saturated, and geometry refinement introduced severe artifacts.
 
-FeatSplat is now closed. EXP-020 completed its single approved same-50-view public pilot but regressed PSNR by `-1.012485 dB`, worsened SSIM/proxy, won `0/50` frames, and showed large gray holes plus smeared BTS/background structures at native scale. Taming-3DGS integration, latent/resolution/budget rescue sweeps, private training, and server scaling are not approved. No breakout modeling direction is currently approved.
+FeatSplat is now closed. EXP-020 completed its single approved same-50-view public pilot but regressed PSNR by `-1.012485 dB`, worsened SSIM/proxy, won `0/50` frames, and showed large gray holes plus smeared BTS/background structures at native scale. Taming-3DGS integration, latent/resolution/budget rescue sweeps, private training, and server scaling are not approved.
+
+EXP-021 completed and failed its preregistered gate. The FreGS-style loss improved exact matched PSNR by only `+.016650 dB`, focus sharpness by `4.95%` versus the required `10%`, and BTS-proxy PSNR by `+.130196 dB` versus the required `+.30 dB`. SSIM, MAE, and true LPIPS improved slightly, including LPIPS `.180120` to `.173027`, but native results were nearly indistinguishable and thin BTS clarity remained inadequate. Its 668-file, 2.57 GB failed run was deleted after explicit approval; compact evidence and reproducibility code remain. No modeling direction is currently approved.
 
 ## Current production submission
 
@@ -35,6 +37,7 @@ These local metrics are not the competition score. `lpips_proxy` is mean absolut
 - Antialiased no-mask training is the selected production family for most scenes. It is a completed scene-level selection, not an open sweep.
 - HNI0131 lessdown is the strongest heldout base at PSNR `27.424131`, a small `+.041826 dB` over its standard no-mask alternative.
 - ROI-joint 2k improved ROI PSNR by `+.290287 dB` on HCM0249 and `+.263364 dB` on HNI0131, while full-frame changed slightly negatively. HCM 4k added only `+.018036 dB` ROI beyond 2k. Keep it as evaluator/checkpoint-safety evidence, not a breakout route.
+- EXP-021 established a real but small spectral-supervision signal: exact matched LPIPS improved by `.007093` with wins on all 50 public targets, but full PSNR gained only `.016650 dB`, focus only `4.95%`, and BTS proxy only `.130196 dB`. It is evidence for diagnosis, not a promotable model.
 - Training with all organizer images is supported for final production. Its reported heldout metrics are explicitly `in_sample_diagnostic` and cannot select models. On the public HCM0031 target set, the all-images Splatfacto baseline achieved PSNR `21.678765`, SSIM `.933410`, proxy `.051545`.
 - The July 10 cleanup retained the five approved artifact families, deleted exactly 85 approved paths, preserved two unknown `outputs_server` roots, passed 129 tests, and has verified external recovery artifacts recorded in D-007.
 
@@ -58,6 +61,7 @@ Do not repeat any item below with a renamed profile, checkpoint swap, longer bud
 | Zip-NeRF full-resolution 25k | Failed gate | `21.066` vs `21.613`, delta `-.547 dB`; won 6/50 frames and was less sharp. |
 | Pose/depth fusion | Failed gate | Best blend strength was `0.0`; no PSNR gain. |
 | FeatSplat latent-8 native | Failed gate | `20.600378` vs matched retained Splatfacto `21.612863`, delta `-1.012485 dB`, wins `0/50`; gray holes and smeared BTS structures. |
+| FreGS progressive frequency | Failed gate | Exact PSNR `+.016650 dB`, focus `1.0495x`, BTS proxy `+.130196 dB`; small LPIPS gain did not meet any primary clarity gate. |
 | Splatfacto checkpoint refinement generally | Closed | Multiple independent variants show the inherited representation/geometry ceiling. |
 
 ## In-progress and incomplete work
@@ -72,9 +76,9 @@ Do not repeat any item below with a renamed profile, checkpoint swap, longer bud
 
 ## Next priority
 
-1. Preserve the existing mixed-scene Splatfacto production submission; do not promote FeatSplat artifacts.
-2. Do not run another modeling experiment until a genuinely new representation or legal supervision hypothesis is preregistered with contradictory evidence and explicit human approval.
-3. Any next proposal must explain why the closed Splatfacto, RPBG, Zip-NeRF, fusion, restoration, ROI geometry, and FeatSplat evidence does not already answer it.
+1. Preserve the existing mixed-scene Splatfacto production submission; do not promote EXP-021.
+2. Do not tune or rerun frequency weights, cutoffs, schedules, checkpoints, budgets, or private variants.
+3. Any next modeling proposal must introduce a genuinely different representation or legal supervision source and explain why the closed Splatfacto, RPBG, Zip-NeRF, fusion, restoration, ROI geometry, FeatSplat, and frequency evidence does not answer it.
 
 No other modeling direction is currently approved.
 

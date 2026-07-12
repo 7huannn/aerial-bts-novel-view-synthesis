@@ -108,3 +108,30 @@ Append-only. Supersede an earlier decision with a new entry; do not rewrite the 
 - Why: The one approved native-resolution public pilot completed efficiently but scored `20.600378` PSNR versus the matched retained Splatfacto render set at `21.612863`, worsened SSIM and proxy, won `0/50` frames, and visibly introduced gray holes and smeared BTS/background structures.
 - Consequence: Iteration, latent count, resolution, learning rate, densification, checkpoint, seed, private/server scaling, and FeatSplat-plus-Taming variants are the same closed direction unless new evidence satisfies the formal reopen policy.
 - Evidence: EXP-020 and `outputs/challengers/featsplat/hcm0031_public/pilot-latent8-native-15k-eval/gate_result.json`.
+
+## D-014 — Test spectral supervision as one isolated public pilot
+
+- Date: 2026-07-12
+- Status: active
+- Decision: EXP-021 is the sole approved modeling pilot. Test a FreGS-style progressive Fourier loss during otherwise matched 30k all-images Splatfacto training on HCM0031 and the exact retained 50 public targets.
+- Why: A pre-run diagnosis found comparable sharpness in the training and target ground truth, but only about `.249` mean rendered-to-ground-truth Laplacian-variance ratio. This supports FreGS's large-Gaussian over-reconstruction mechanism and contradicts input-deblur or post-render restoration as the first intervention.
+- Isolation: Do not add depth, semantic, generative, dropout, restoration, ROI, capacity, or geometry-growth changes. Predefine the pose-derived BTS proxy and require full-frame, focus, BTS, structural, native-scale, and 8 GB gates.
+- Stop rule: A failed gate closes this exact frequency configuration with no weight, cutoff, schedule, checkpoint, or longer-budget rescue. Passing the public gate still requires separate approval before any private or production mutation.
+
+## D-017 — Close the registered FreGS configuration
+
+- Date: 2026-07-12
+- Status: active; closes D-014.
+- Decision: Do not promote EXP-021 and do not rescue it with frequency weights, cutoff, annealing schedule, checkpoint, seed, longer budget, or private scaling.
+- Why: The exact 50-target comparison gained only `+.016650 dB` PSNR, `4.95%` focus sharpness, and `+.130196 dB` BTS-proxy PSNR, missing the registered `+.20 dB`, `10%`, and `+.30 dB` gates. Native detail remained nearly unchanged.
+- Trade-off: True LPIPS improved `.180120` to `.173027` and won all 50 frames, while SSIM and MAE also improved slightly. This is useful causal evidence that spectral supervision affects perception, but the magnitude is far too small for the 80+ goal and does not justify a tuning loop.
+- Evidence: EXP-021, `outputs/evaluation/hcm0031_public/fregs_gate/gate_result.json`, and `outputs/evaluation/hcm0031_public/fregs_gate/lpips_result.json`.
+
+## D-018 — Delete heavy EXP-021 artifacts after closeout
+
+- Date: 2026-07-12
+- Status: active.
+- Decision: Delete the failed EXP-021 run root after preserving its compact matched metrics, cleanup record, implementation, evaluator, and canonical verdict.
+- Safety evidence: No live EXP-021 process and no `final/` reference existed before deletion. The targeted dry-run counted 668 files and `2,568,771,552` bytes under `outputs/runs/hcm0031_public/phase2_real/fregs-progressive-frequency-30k-exp021`.
+- Result: The run root was deleted; the production manifest and retained baseline were unchanged. Compact evidence remains under `outputs/evaluation/hcm0031_public/fregs_gate/`.
+- Approval: `human:2026-07-12-user-request-delete-update-harness-and-commit-chat-only`.

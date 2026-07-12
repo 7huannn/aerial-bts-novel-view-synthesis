@@ -1,0 +1,13 @@
+{
+  "experiment_id": "EXP-021",
+  "scene_id": "hcm0031_public",
+  "target_count": 50,
+  "metric": "LPIPS AlexNet v0.1",
+  "baseline": 0.1801200568675995,
+  "candidate": 0.17302660167217254,
+  "candidate_minus_baseline": -0.007093455195426951,
+  "candidate_frame_wins": 50,
+  "ground_truth_set_sha256": "f1654a433708ad5b3f6a1ce5880cae961c7d22827b3be25758486e3fa26211d1",
+  "baseline_render_set_sha256": "d37f1ec84056fd50dc431b35ff91e812e7ecc02bdab298ee4777bf5c45bd5b12",
+  "candidate_render_set_sha256": "3e93b1649dd6a9aa2511a22b78a56c3fd9dc782f0fb2d22f67aa5a8bc9672d59"
+}

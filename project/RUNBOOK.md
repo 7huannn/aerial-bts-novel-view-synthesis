@@ -203,6 +203,10 @@ Do not run `scripts/run_featsplat_smoke.sh` as a quality experiment. It only rep
 - A target count, completed training, or loaded checkpoint proves mechanics only.
 - Invalid/no-op runs must be labeled invalid, not averaged with quality results.
 
+## Frequency-supervision boundary
+
+EXP-021 is complete and failed its primary clarity gates. Its heavy run root was deleted under D-018; compact evidence remains in `outputs/evaluation/hcm0031_public/fregs_gate/`. `fregs-splatfacto`, the `fregs-progressive-frequency` profile, and `scripts/eval_fregs_gate.py` are retained for provenance and reproducibility only. Do not rerun or tune frequency weights, radial cutoff, annealing schedule, checkpoint, seed, budget, or private-scene variants without a new material hypothesis and explicit approved reopen evidence.
+
 ## Artifact and recovery rules
 
 Machine evidence may live outside `project/`, but conclusions may not. Preferred evidence is JSON/CSV/TSV rather than prose Markdown.

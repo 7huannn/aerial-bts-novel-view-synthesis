@@ -1,0 +1,20 @@
+{
+  "experiment_id": "EXP-021",
+  "status": "deleted_heavy_failed_run",
+  "deleted_root": "outputs/runs/hcm0031_public/phase2_real/fregs-progressive-frequency-30k-exp021",
+  "deleted_file_count": 668,
+  "deleted_bytes": 2568771552,
+  "final_manifest_reference_count": 0,
+  "live_process_count_before_deletion": 0,
+  "retained_evidence": [
+    "outputs/evaluation/hcm0031_public/fregs_gate/baseline.json",
+    "outputs/evaluation/hcm0031_public/fregs_gate/gate_result.json",
+    "outputs/evaluation/hcm0031_public/fregs_gate/lpips_result.json"
+  ],
+  "retained_code": [
+    "src/aerial_bts_nvs/nerfstudio/frequency_splatfacto.py",
+    "scripts/eval_fregs_gate.py",
+    "tests/test_frequency_splatfacto.py"
+  ],
+  "approval": "human:2026-07-12-user-request-delete-update-harness-and-commit-chat-only"
+}

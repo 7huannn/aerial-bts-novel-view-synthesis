@@ -50,6 +50,7 @@ def run_splatfacto_pipeline(
         [
             "breakout-roi-joint-v1=aerial_bts_nvs.nerfstudio.breakout_roi_joint:breakout_roi_joint_v1_method",
             "breakout-roi-geometry-v1=aerial_bts_nvs.nerfstudio.breakout_roi_geometry:breakout_roi_geometry_v1_method",
+            "fregs-splatfacto=aerial_bts_nvs.nerfstudio.frequency_splatfacto:frequency_splatfacto_method",
         ]
     )
     runtime_env["NERFSTUDIO_METHOD_CONFIGS"] = ",".join(

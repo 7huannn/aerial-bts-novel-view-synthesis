@@ -15,6 +15,7 @@ BREAKOUT_LOCAL_SMOKE_MAX_ITERS = 500
 BREAKOUT_SUBJECT_CENTRIC_PROFILE = "breakout-subject-centric-v1"
 BREAKOUT_ROI_JOINT_PROFILE = "breakout-roi-joint-v1"
 BREAKOUT_ROI_GEOMETRY_PROFILE = "breakout-roi-geometry-v1"
+FREGS_PROFILE = "fregs-progressive-frequency"
 BREAKOUT_PILOT_MAX_ITERS = 5000
 BREAKOUT_ROI_JOINT_MAX_REFINEMENT_ITERS = 2000
 BREAKOUT_ROI_JOINT_4K_MAX_REFINEMENT_ITERS = 4000
@@ -102,6 +103,29 @@ PHASE2_PROFILES = {
             "1",
             "--pipeline.model.resolution-schedule",
             "1500",
+        ],
+        "use_masks": False,
+    },
+    FREGS_PROFILE: {
+        "train_profile": FREGS_PROFILE,
+        "method_name": "fregs-splatfacto",
+        "extra_train_args": [
+            "--pipeline.model.rasterize-mode",
+            "antialiased",
+            "--pipeline.model.num-downscales",
+            "1",
+            "--pipeline.model.resolution-schedule",
+            "1500",
+            "--pipeline.model.frequency-low-radius",
+            "0.125",
+            "--pipeline.model.frequency-high-start",
+            "500",
+            "--pipeline.model.frequency-end",
+            "15000",
+            "--pipeline.model.frequency-low-weight",
+            "0.01",
+            "--pipeline.model.frequency-high-weight",
+            "0.01",
         ],
         "use_masks": False,
     },
