@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import argparse
 import csv
+import os
+import subprocess
+import tempfile
 from pathlib import Path
 
 
@@ -21,6 +24,24 @@ ENTRYPOINTS = (
 FINAL_STATUSES = {"succeeded", "failed", "saturated", "invalid", "mechanics_only", "cancelled"}
 ALL_STATUSES = FINAL_STATUSES | {"proposed", "approved", "running"}
 EXCLUDED_DOC_ROOTS = {"external", "outputs", "outputs_server", "final", ".git", ".pytest_cache"}
+SCRATCH_ENV = {
+    "PROJECT_HARNESS_SCRATCH": ".",
+    "TMPDIR": "tmp",
+    "TMP": "tmp",
+    "TEMP": "tmp",
+    "XDG_CACHE_HOME": "cache",
+    "PIP_CACHE_DIR": "pip",
+    "PYTHONPYCACHEPREFIX": "pycache",
+    "TORCH_EXTENSIONS_DIR": "torch-extensions",
+    "TRITON_CACHE_DIR": "triton",
+    "CUDA_CACHE_PATH": "cuda",
+    "HF_HOME": "huggingface",
+    "MPLCONFIGDIR": "matplotlib",
+    "NUMBA_CACHE_DIR": "numba",
+    "CONDA_ENVS_PATH": "conda-envs",
+    "CONDA_PKGS_DIRS": "conda-pkgs",
+    "WORKON_HOME": "virtualenvs",
+}
 
 
 def rows() -> list[dict[str, str]]:
@@ -117,6 +138,28 @@ def gate(experiment_id: str) -> int:
     return 0
 
 
+def run_experiment(experiment_id: str, command: list[str]) -> int:
+    if gate(experiment_id):
+        return 1
+    if not command:
+        print("BLOCKED: run requires a command after `--`.")
+        return 2
+    try:
+        with tempfile.TemporaryDirectory(prefix=f"project-harness-{experiment_id.lower()}-") as raw:
+            scratch = Path(raw)
+            environment = os.environ.copy()
+            for name, relative in SCRATCH_ENV.items():
+                path = scratch / relative
+                path.mkdir(parents=True, exist_ok=True)
+                environment[name] = str(path)
+            return subprocess.run(command, cwd=ROOT, env=environment, check=False).returncode
+    except FileNotFoundError as error:
+        print(f"FAILED: command not found: {error.filename}")
+        return 127
+    except KeyboardInterrupt:
+        return 130
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Load and validate the repository project harness")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -124,12 +167,18 @@ def main() -> int:
     subparsers.add_parser("check", help="validate canonical documentation and experiment registry")
     gate_parser = subparsers.add_parser("gate", help="verify an experiment is registered and approved")
     gate_parser.add_argument("experiment_id")
+    run_parser = subparsers.add_parser("run", help="run an approved experiment with automatic scratch cleanup")
+    run_parser.add_argument("experiment_id")
+    run_parser.add_argument("argv", nargs=argparse.REMAINDER)
     args = parser.parse_args()
 
     if args.command == "start":
         return start()
     if args.command == "gate":
         return gate(args.experiment_id)
+    if args.command == "run":
+        command = args.argv[1:] if args.argv[:1] == ["--"] else args.argv
+        return run_experiment(args.experiment_id, command)
     errors = check()
     if errors:
         print("HARNESS INVALID")
