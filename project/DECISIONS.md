@@ -127,6 +127,26 @@ Append-only. Supersede an earlier decision with a new entry; do not rewrite the 
 - Trade-off: True LPIPS improved `.180120` to `.173027` and won all 50 frames, while SSIM and MAE also improved slightly. This is useful causal evidence that spectral supervision affects perception, but the magnitude is far too small for the 80+ goal and does not justify a tuning loop.
 - Evidence: EXP-021, `outputs/evaluation/hcm0031_public/fregs_gate/gate_result.json`, and `outputs/evaluation/hcm0031_public/fregs_gate/lpips_result.json`.
 
+## D-015 — User executes workflows longer than 15 minutes
+
+- Date: 2026-07-12
+- Status: active
+- Decision: Codex must not execute any command or connected workflow whose estimated wall-clock runtime exceeds 15 minutes.
+- Handoff: Codex provides purpose, runtime estimate, complete commands or script, arguments and inputs, hardware/prerequisites, expected outputs, and the exact logs, metrics, and artifacts the user must return.
+- Evidence rule: Command handoff proves neither start nor completion. Codex must not infer an outcome or update experiment results, decisions, status, progress, or next steps until the user supplies verifiable execution evidence.
+- Closeout: After results arrive, Codex validates configuration/provenance, compares against the registered baseline and gates, then updates every affected canonical file.
+- Why: This avoids idle waits and unnecessary compute while keeping project truth strictly evidence-based.
+
+## D-016 — Require public-result diagnosis before experiments
+
+- Date: 2026-07-12
+- Status: active
+- Decision: No modeling or quality experiment may be proposed or approved before comparable public-test and leaderboard evidence is analyzed for aggregate, per-frame, score-component, BTS/ROI, sharpness, pose/coverage, native-artifact, and provenance patterns.
+- Proposal contract: `baseline` answers what quantitative public evidence requires the change; `hypothesis` names the specific causal failure mode; `novelty` explains why the mechanism is more likely to work than completed or closed methods. Gates must measure that failure on the same public frames and protect available full-score components.
+- Current learning: HCM0031 has pervasive render blur plus a more severe hard-view BTS/geometry/visibility failure. EXP-021 improved LPIPS and sharpness consistently but barely improved PSNR, so spectral blur reduction alone is insufficient. Pose support is contributory but not a complete explanation.
+- Limitation: The repository has no leaderboard export or verified official PSNR normalization. Inferences about 80+ solution characteristics remain hypotheses until supported by official or matched local evidence.
+- Evidence: `outputs/evaluation/hcm0031_public/fregs_gate/baseline.json`, `outputs/evaluation/hcm0031_public/fregs_gate/gate_result.json`, `outputs/evaluation/hcm0031_public/fregs_gate/lpips_result.json`, EXP-020, and EXP-021.
+
 ## D-018 — Delete heavy EXP-021 artifacts after closeout
 
 - Date: 2026-07-12
@@ -135,3 +155,148 @@ Append-only. Supersede an earlier decision with a new entry; do not rewrite the 
 - Safety evidence: No live EXP-021 process and no `final/` reference existed before deletion. The targeted dry-run counted 668 files and `2,568,771,552` bytes under `outputs/runs/hcm0031_public/phase2_real/fregs-progressive-frequency-30k-exp021`.
 - Result: The run root was deleted; the production manifest and retained baseline were unchanged. Compact evidence remains under `outputs/evaluation/hcm0031_public/fregs_gate/`.
 - Approval: `human:2026-07-12-user-request-delete-update-harness-and-commit-chat-only`.
+
+## D-019 — Make evidence-driven root-cause optimization mandatory
+
+- Date: 2026-07-12
+- Status: active; strengthens D-016.
+- Decision: Public evaluation is the primary guide for optimization. Codex must rank score-limiting failure modes, form falsifiable causal hypotheses, search only for methods targeted at those causes, and reject proposals already answered by the experiment history or decision log.
+- Proposal contract: Every proposal must explicitly document baseline, hypothesis, supporting evidence, novelty, expected impact, and numeric success/kill criteria using the canonical experiment fields defined in `POLICY.md`.
+- Selection rule: Do not optimize experiment count or integrate components speculatively. Approve only the smallest isolated change with strong evidence that it can outperform the closest failed attempts on the named public failure and available full-score components.
+- Learning rule: After evaluation, contradictory evidence closes or revises the hypothesis in the same experiment row and updates canonical status and decisions before another proposal.
+- Goal: Discover the root causes preventing robust focus, BTS fidelity, and an `80+` competition score; incremental gains that do not address a ranked dominant failure do not justify escalation.
+- Approval: `human:2026-07-12-user-mandates-evidence-driven-root-cause-optimization`.
+
+## D-020 — Make a reproducible 80+ score the permanent autonomous objective
+
+- Date: 2026-07-12
+- Status: active; strengthens D-019.
+- Objective: Achieve a stable, reproducible official evaluation score of at least `80` while preserving reconstruction quality and avoiding material regression. No local proxy, isolated metric, single-scene result, or unverified leaderboard value completes the objective.
+- Autonomous duty: On optimization work, Codex must actively identify the next bottleneck, research current targeted primary sources and official implementations, generate and compare causal hypotheses, and advance the smallest safe evidence-producing step without waiting for user method suggestions.
+- Iteration rule: Every cycle must improve verified score/quality, reduce uncertainty, or permanently eliminate search space. Weak experiments that only increase experiment count are prohibited.
+- Proposal rule: Every proposal must quantify its contribution toward `80+`, expected component and failure-case improvements, comparative advantage over the closest rejected approaches, and evidence that would confirm or falsify it.
+- Human boundary: Work estimated above 15 minutes remains user-executed. Command handoff is not execution evidence; canonical result state changes only after returned evidence is verified.
+- Approval: `human:2026-07-12-user-mandates-autonomous-research-and-80plus-objective`.
+
+## D-021 — Select one SAD-GS public pilot for autonomous cycle 1
+
+- Date: 2026-07-12
+- Status: active.
+- Decision: EXP-022 is the sole approved modeling direction. Test official SAD-GS commit `029814fb5ed773e4a794cec5115951a64f610ab8` on the unchanged HCM0031 200-image export and exact 50 public targets using the published 3k outdoor configuration.
+- Public evidence: Frozen BTS ROI PSNR correlates `r=.810403` with projected COLMAP point count. The worst `0059`–`0061` cluster has only `3,060`–`4,634` ROI points versus the `7,835.5` median, while remaining spatially occupied; native errors are blurred/ghosted tower cross-bracing, cables, antennas, and skyline floaters.
+- Causal hypothesis: Standard screen-space gradient densification conflates geometric misplacement and high-frequency under-resolution. SAD-GS uses multiscale structure tensors, per-axis frequency violation, multiview consistency, and anisotropic splitting to increase structural sampling without uncontrolled growth.
+- Why this candidate: Official SIGGRAPH 2026 evidence reports `.017` lower LPIPS than FastGS-Big and `2.8x` faster optimization, directly targeting the competition's `0.4`-weight perceptual component and high-frequency failure. Its 3k standard-COLMAP pipeline is a smaller and better-isolated test than Perceptual-GS's dual renderer/depth reinitialization or SIG's block-scale CityGS/BlockGS stack.
+- Novelty boundary: This is not EXP-011/018 manual ROI or mature-checkpoint growth, EXP-021 spectral loss, EXP-008/009/010 global capacity/absolute-gradient tuning, or EXP-017 post-render fusion. No threshold, iteration, seed, split-ratio, private, or parallel-method rescue is approved if the first gate fails.
+- Execution boundary: The environment compilation, 3k training, exact target rendering, and evaluation form one workflow estimated above 15 minutes. The adapters and exact commands are prepared, but Codex does not execute the workflow; status remains `approved` until user evidence proves start or completion.
+- Evidence: EXP-022; `outputs/evaluation/hcm0031_public/point_support_analysis.json`; SAD-GS paper, project page, and official pinned repository recorded in the experiment row.
+- Approval: `human:2026-07-12-user-orders-autonomous-research-cycle-execution-or-handoff`.
+
+## D-022 — Close SAD-GS on the registered 8 GB execution gate
+
+- Date: 2026-07-12
+- Status: active; supersedes D-021's execution direction.
+- Decision: Close EXP-022 without rescue. The pinned official process failed before iteration 1 while its multiscale structure-tensor initialization required more memory than the RTX 4060 Laptop GPU provides.
+- Evidence: Exit code `1` after 14 seconds; zero completed iterations; Torch reported 6.30 GiB already in use, 615 MiB free, and a failed 1.46 GiB allocation on a 7.62 GiB device. No checkpoint, render, or evaluation was produced.
+- Interpretation: This rejects the official SAD-GS outdoor recipe under the mandatory 8 GB constraint. It does not falsify the structure-aware densification quality hypothesis because optimization never began.
+- Anti-loop boundary: Do not retry with allocator settings, reduced resolution/batch, altered structure-tensor levels, thresholds, iteration counts, split ratios, seeds, or other budget rescue.
+- Next research result: EXP-023 proposes a mechanics-first SAGS gate because it directly addresses sparse COLMAP support and displacement topology without SAD-GS's multiscale image-tensor allocation. It remains unapproved because source audit shows its GPU upsampling/k-NN memory is unknown.
+- Evidence paths: EXP-022; `outputs/challengers/sadgs/hcm0031_public/exp022-outdoor-3k/train.log`; `exit_code.txt`; `started_at.txt`; `finished_at.txt`; `sadgs_commit.txt`; `vram_mib.csv`; EXP-023; official SAGS commit `96f1d47298fa07490247a22f62cf8d08f01a7a4f`.
+
+## D-023 — Cancel SAGS and require a 70–80 candidacy gate
+
+- Date: 2026-07-12
+- Status: active.
+- Decision: Cancel EXP-023 before approval or execution. Do not rent compute or implement a SAGS adapter.
+- Evidence: SAGS has a plausible mechanism for sparse-support and topology failures, but only benchmark results on non-BTS datasets, unverified GPU upsampling/k-NN memory, no matched aerial result, and no verified mapping from local metrics to the official score. These facts cannot justify a realistic score above 70, let alone 75–80.
+- New policy: A method must show direct or tightly matched evidence, a quantitative mechanism-to-score argument, an explicit normalization limitation, and a bounded cost/hardware plan before registration or paid compute. Incremental local gains and generic SOTA claims are insufficient.
+- Objective: Preserve budget and search-space discipline while preventing low-confidence experiments from displacing the 80+ goal.
+- Approval: `human:2026-07-12-user-orders-close-low-confidence-experiments-and-require-70-80-path`.
+
+## D-024 — Screen targeted geometry methods; GaussianPro is the lead but not approvable
+
+- Date: 2026-07-12
+- Status: active.
+- Search scope: official primary sources and implementations for sparse-COLMAP support, thin-structure geometry, view consistency, and volumetric rasterization: GaussianPro, SCGaussian, SAGS, SAD-GS, 2DGS, and Vol3DGS.
+- Result: GaussianPro is the best causal match. It uses multi-view patch matching and progressive propagation to create accurate Gaussian positions/orientations in SfM-underrepresented regions; the paper reports `+1.15 dB` over 3DGS on Waymo and gains on Mip-NeRF360. Official sources: `https://arxiv.org/abs/2402.14650` and `https://kcheng1021.github.io/gaussianpro.github.io/`.
+- Rejections: SCGaussian's reported `>2 dB` ablation is for few-shot matching-prior settings, not this 200-image aerial regime; 2DGS improves surface-aligned rasterization but does not recover missing COLMAP support; Vol3DGS changes alpha integration and reports SSIM/LPIPS gains without a geometry-support mechanism; SAGS and SAD-GS are already closed.
+- Decision: Do not register or rent compute for GaussianPro yet. A `+1.15 dB` cross-dataset result is meaningful local evidence but cannot substantiate a realistic 70–80 official score when the current private score, normalization, and component mapping are unverified. Continue targeted research until direct aerial/BTS or score-correlated evidence appears.
+- Anti-loop boundary: Do not use GaussianPro's paper gain as an assumed project gain, run a server pilot, or create a renamed proposal under the current evidence.
+
+## D-027 — Correct score model and research target from the contest brief
+
+- Date: 2026-07-12
+- Status: active.
+- Source: user-provided contest brief, retained as request evidence.
+- Confirmed evaluation: `Score = 0.4*(1-LPIPS) + 0.3*SSIM + 0.3*(PSNR/PSNR_max)`, averaged over every scene; missing or extra scenes invalidate scoring. Each round supplies entirely new scenes. Inputs are organizer-provided train RGB, poses/intrinsics, COLMAP sparse reconstruction, and test poses. Outside scene data, ground-truth inference, and manual output editing are prohibited.
+- Consequence: The official `PSNR_max` is still unknown, so target-score claims must be sensitivity analyses rather than assertions. The matched public baseline's implied score×100 ranges from `65.4` to `78.4` for `PSNR_max` values `50` to `25`; the previous assumption of a fixed 24-point gap is invalid.
+- Research direction: prioritize methods that improve LPIPS and preserve SSIM/PSNR across scene-disjoint aerial BTS scenes, while addressing sparse COLMAP/thin structures using only legal inputs. Do not treat LiDAR-dependent aerial methods as candidates without organizer-provided LiDAR.
+- Approval: `human:2026-07-12-user-provided-contest-brief`.
+
+## D-026 — Complete expanded aerial/initialization candidate screen without a qualifier
+
+- Date: 2026-07-12
+- Status: active.
+- Screened candidates and evidence quality:
+  - ARSGaussian/RSGaussian: direct aerial remote-sensing papers using LiDAR constraints, with ARSGaussian reporting `26.75 dB` PSNR on UrbanScene3D and a 79.88% geometry-RMSE reduction; the project has no LiDAR and cannot use their core signal. Sources: `https://doi.org/10.1016/j.isprsjprs.2025.10.022`, `https://arxiv.org/abs/2412.18380`. Quality-gate prior 40–60% only with LiDAR; 70–80 target prior <20%.
+  - Horizon-GS: CVPR 2025 aerial/street unified reconstruction with coarse-to-fine view balancing; its problem and dataset require both aerial and street views, unlike this scene. Source: `https://openaccess.thecvf.com/content/CVPR2025/papers/Jiang_Horizon-GS_Unified_3D_Gaussian_Splatting_for_Large-Scale_Aerial-to-Ground_Scenes_CVPR_2025_paper.pdf`. Quality-gate prior 20–35%; target prior <10%.
+  - CoMapGS: CVPR 2025 covisibility maps, MASt3R-enhanced point initialization, and uncertainty-aware supervision directly address underrepresented regions, but evidence is LLFF/Mip-NeRF360 sparse-view data. Sources: `https://arxiv.org/abs/2503.20998`, `https://youngkyoonjang.github.io/projects/comapgs/`. Quality-gate prior 30–45%; target prior <15%.
+  - TWINGS: CVPR 2026 thin-plate-spline warp-aligned initialization reports stronger 12/24-view sparse metrics than 3DGS/CoMapGS, but no aerial/BTS validation or verified official-score mapping was found. Source: `https://openaccess.thecvf.com/content/CVPR2026/papers/Kim_TWINGS_Thin_Plate_Splines_Warp-aligned_Initialization_for_Sparse-View_Gaussian_Splatting_CVPR_2026_paper.pdf`. Quality-gate prior 35–50%; target prior <15%.
+  - Initialize-to-Generalize: frequency-aware SfM, self-initialization, and visibility regularization identify initialization as decisive, but results are LLFF/Mip-NeRF360 and the implementation is recent/under review. Source: `https://arxiv.org/abs/2510.17479`. Quality-gate prior 25–40%; target prior <10%.
+  - InstantSplat: dense stereo and covisibility initialization improves sparse SfM-free reconstruction, but its 2–3-image regime and pose optimization do not match the fixed 200-image COLMAP protocol. Source: `https://research.nvidia.com/labs/avg/publication/fan.cong.etal.arxiv2025/`. Quality-gate prior 20–35%; target prior <10%.
+- Decision: No candidate passes the 70–80 evidence gate. The strongest legal-data lead remains GaussianPro/CoMapGS-style initialization, but their cross-domain gains do not justify registration, paid compute, or an assumed official-score improvement.
+- Next action: Continue read-only monitoring for aerial/BTS benchmark results, reproducible score-correlated evidence, or a legal LiDAR/depth source. Do not create another experiment row until such evidence appears.
+
+## D-025 — Require evidence gate or explicit capped approval for paid compute
+
+- Date: 2026-07-12
+- Status: active.
+- Decision: No paid GPU/server execution is allowed unless a candidate passes the 70–80 evidence gate, or the user explicitly approves a speculative experiment with a numeric maximum spend, fixed scope, and preregistered kill criteria.
+- Interpretation: Autonomous research authorization permits read-only screening but does not authorize cloud charges. A paper result, silence, or general project approval is not paid-compute consent.
+- Approval: `human:2026-07-12-user-no-paid-compute-without-evidence-or-explicit-cap`.
+
+## D-028 — Separate contest score from documentation quality
+
+- Date: 2026-07-12
+- Status: active.
+- Official source: `https://competition.viettel.vn/rules` and the public contest metadata at `https://competition.viettel.vn/api/contests/var-2026`.
+- Finding: The rules state that results use automatic leaderboard scoring plus manual quantitative/qualitative criteria and compliance. They do not state that a longer BTS/process document adds numeric score. In this contest, BTS means base transceiver station, not behind-the-scenes documentation.
+- Decision: Optimize the rendered images and exact official score first. Maintain a concise, reproducible technical dossier to protect eligibility, manual review, source/data verification, and any tie-break or finalist presentation; do not treat documentation detail as a substitute for a score gain.
+- Comparable evidence: The SIGGRAPH Asia 2025 3DGS challenge used PSNR and reconstruction time for ranking and required a technical report from the Top-5 for reproducibility verification; its report requirement was a verification gate, not a published score component. Source: `https://gaplab.cuhk.edu.cn/projects/gsRaceSIGA2025/index.html`.
+
+## D-029 — Add the current aerial-method screen without authorizing a run
+
+- Date: 2026-07-12
+- Status: active.
+- Screened sources: HiDeGS (`https://doi.org/10.1016/j.jag.2026.105336`), ProDiG (`https://arxiv.org/abs/2604.02003`), AnyCity (`https://arxiv.org/abs/2605.19949`), GaussianPro (`https://arxiv.org/abs/2402.14650`), and CoMapGS (`https://arxiv.org/abs/2503.20998`).
+- Finding: HiDeGS is the closest domain match because it reports UAV-only ISPRS/WHU validation and high-frequency detail comparisons, but no reproducible official implementation or matched BTS score has been verified. ProDiG/AnyCity rely on diffusion or feed-forward aerial priors with a different regime; GaussianPro/CoMapGS directly target underrepresented support but are not aerial-BTS validated here.
+- Decision: Add HiDeGS as a read-only monitoring lead, retain GaussianPro/CoMapGS as mechanism leads, and authorize no experiment, adapter, private training, or paid compute. A candidate must first provide direct/tightly matched aerial evidence, a defensible score-sensitivity argument despite unknown `PSNR_max`, and a bounded hardware plan under the 70–80 candidacy gate.
+- Why: The local `r=.810403` support/ROI-PSNR relationship and hard-view native artifacts justify support recovery as the leading hypothesis, but paper-level or cross-domain gains cannot be converted into an official 80+ claim.
+
+## D-030 — Approve one bounded HiDeGS public pilot
+
+- Date: 2026-07-12
+- Status: active.
+- Decision: EXP-024 is the sole approved next quality experiment. Use the official HiDeGS checkout pinned at `2fca02144b576e41afbf7a1dd5de35554e936d66`, legal organizer-image monocular depth priors, the unchanged HCM0031 200-image export, 3k training iterations, exact 50 frozen target cameras, and the registered full/focus/BTS/hard-cluster/LPIPS gate.
+- New evidence: The official repository is public and reproducible at `https://github.com/SongJiang-WHU/HiDeGS/tree/2fca02144b576e41afbf7a1dd5de35554e936d66`; its README reports direct ISPRS/WHU UAV results and its source contains multiview NCC/geometry, uncertainty-weighted depth/normal consistency, frequency-spatial regularization, and high-frequency scale control. The paper reports 78–367 images per UAV scene and gains over 3DGS, but no project score is inferred.
+- Why this passes candidacy: It is direct aerial-domain evidence with a public code path and a mechanism matching the measured support/thin-structure failure. The official-score mapping remains conditional on unknown `PSNR_max`; the pilot therefore uses conservative local gates and does not claim an 80+ result.
+- Safety boundary: The launcher is non-overwriting and refuses missing depth weights, source geometry, custom extensions, or a wrong commit. No outside scene data, hidden target supervision, manual retouching, private training, paid compute, or rescue sweep is authorized. Any connected workflow above 15 minutes is user-executed.
+- Approval: `human:2026-07-12-user-approved-plan-and-hidegs-evidence`.
+- Evidence: EXP-024; `external/HiDeGS`; `scripts/run_hidegs_quality_pilot.sh`; `scripts/render_hidegs_targets.py`; `scripts/eval_hidegs_gate.py`; `tests/test_render_hidegs_targets.py`; `tests/test_eval_hidegs_gate.py`.
+
+## D-031 — Close EXP-024 HiDeGS after a complete quality failure
+
+- Date: 2026-07-13
+- Status: active.
+- Result: The legal HCM0031 public pilot completed 3,000 iterations, produced exactly 50 target renders, and used peak VRAM `3541 MiB`. The matched gate measured full PSNR `18.601704`, SSIM `.603821`, MAE `.077360`, focus ratio `.172326`, BTS ROI PSNR `20.221064`, BTS sharpness `.212735`, and LPIPS `.297560` versus recomputed matched baseline LPIPS `.173229`; candidate LPIPS won `0/50` frames. Deltas were PSNR `-3.011159 dB`, SSIM `-.052143`, BTS ROI PSNR `-1.821979 dB`, focus multiplier `.686649`, LPIPS `+.124331`, and hard-cluster ROI PSNR `-1.719066 dB`. Every registered quality gate failed.
+- Decision: Close EXP-024 and prohibit iteration, depth-model, resolution, loss-weight, checkpoint, or representation rescue under this ID or by renaming the profile. Preserve the compact logs and gate JSON as causal evidence; the failed checkpoint and renders were deleted under D-032. Do not promote HiDeGS to production.
+- Why: The method completed mechanics and legal-data checks, so the result falsifies the hypothesis that HiDeGS's coupled depth/geometry/frequency regularization would recover this scene's thin-structure failure without sacrificing global quality. The regression is large enough that a nearby tuning sweep would violate the anti-loop policy.
+- Evidence: `outputs/evaluation/hcm0031_public/hidegs_gate-final/gate_result.json`; compact logs under `outputs/challengers/hidegs/hcm0031_public/exp024-uav-3k-final`; EXP-024 row in `project/EXPERIMENTS.tsv`.
+
+## D-032 — Remove closed-challenger environments and heavy artifacts
+
+- Date: 2026-07-13
+- Status: active.
+- Decision: After EXP-020, EXP-022, and EXP-024 were closed, remove their dedicated `featsplat` and `hidegs` Conda environments, recoverable external checkouts, global package/download caches, failed retry datasets, depth checkpoint/maps, model checkpoints, renders, and copied initialization point clouds. Preserve compact logs and machine-readable gate results.
+- Result: Root filesystem use fell from `235 GB` to `142 GB`, reclaiming approximately `93 GB`. Only the pre-existing `base` and `py311` Conda environments remain. Challenger storage fell from approximately `120 MB` FeatSplat, `4.1 MB` SAD-GS, and `360 MB` HiDeGS to `440 KB`, `228 KB`, and `184 KB` respectively.
+- Retained evidence: `outputs/challengers/featsplat/hcm0031_public/pilot-latent8-native-15k-eval/gate_result.json`; `outputs/evaluation/hcm0031_public/hidegs_gate-final/gate_result.json`; compact FeatSplat, SAD-GS, and HiDeGS logs and provenance files.
+- Recovery: External repositories and pretrained weights are recoverable from the pinned commits and URLs recorded in D-022, D-030, EXP-020, EXP-022, and EXP-024. Failed checkpoints and renders are intentionally not retained because their aggregate metrics and verdicts are canonical and none is a promotion candidate.

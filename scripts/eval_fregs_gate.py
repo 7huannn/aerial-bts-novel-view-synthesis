@@ -56,7 +56,7 @@ def robust_focus_point(frames: list[dict]) -> np.ndarray:
             pose = np.asarray(frame["pose_c2w"], dtype=np.float64)
             distances.append(np.linalg.norm(np.cross(point - pose[:3, 3], pose[:3, 2])))
         cutoff = float(np.quantile(distances, 0.75))
-        selected = [frame for frame, distance in zip(selected, distances, strict=True) if distance <= cutoff]
+        selected = [frame for frame, distance in zip(selected, distances) if distance <= cutoff]
         point = solve(selected)
     return point
 

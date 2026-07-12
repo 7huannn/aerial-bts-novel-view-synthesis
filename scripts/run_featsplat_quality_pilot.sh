@@ -2,6 +2,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ -z "${PROJECT_HARNESS_SCRATCH:-}" ]]; then
+  exec python "$ROOT/scripts/project_harness.py" run EXP-020 -- bash "$0" "$@"
+fi
 PYTHON="${PYTHON:-$HOME/miniconda3/envs/featsplat/bin/python}"
 FEATSPLAT_ROOT="${FEATSPLAT_ROOT:-$ROOT/external/FeatSplat}"
 DATASET="${DATASET:-$ROOT/outputs/runs/hcm0031_public/phase2_real/public-all-images-aa-lessdown-30k-gate-v1/01_export_colmap_train/dataset}"
