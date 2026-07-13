@@ -168,6 +168,23 @@ PYTHONPATH=src python scripts/finalize_mixed_submission.py \
 
 Run without `--apply` first where supported. Never promote a tag solely because the artifact ledger reports a higher legacy metric.
 
+Build a strict archive from an already-finalized mixed directory without including reports:
+
+```bash
+PYTHONPATH=src python scripts/finalize_mixed_submission.py \
+  --project-root . --final-dir final \
+  --policy-path final/_reports/policy_nomask_refresh.json \
+  --package-only --archive-path outputs/submissions/phase1-current-verified.zip
+```
+
+EXP-026 is a user-executed long task. Purpose: refit the eight selected Splatfacto profiles on 100% of organizer images, render quality-100 4:4:4 targets, finalize separately, and create a verified ZIP. Estimated runtime is `6–12 hours` on the local RTX 4060 Laptop GPU, based on approximately 40–90 minutes per 30k scene plus rendering; do not execute it through an interactive Codex turn. Requirements: the retained `py311` environment, NVIDIA GPU with 8 GB VRAM, approximately 30 GB free disk, all current processed manifests/checkpoints, and no competing GPU process. Run from the repository root:
+
+```bash
+bash scripts/run_final_all_images.sh 2>&1 | tee outputs/final_all_images.log
+```
+
+Expected outputs are eight run roots under `outputs/runs/*/phase2_real/phase2-final-all-images-30k`, a separate `final_all_images/` directory, `outputs/submissions/phase1-all-images-q100.zip`, and the terminal log. The launcher skips completed scenes, refuses ambiguous partial runs, deletes the active failed scene root, and relies on the harness to delete temporary build/cache resources. Return the complete log, archive JSON printed at the end, and any leaderboard result; Codex then validates EXP-026 without inferring hidden quality from in-sample metrics.
+
 ## Training protocol
 
 All training is experimental or production mutation and requires an allowed experiment/approval context. Before any training command:

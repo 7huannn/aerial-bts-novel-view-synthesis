@@ -3,9 +3,12 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import zipfile
 from pathlib import Path
 
-from aerial_bts_nvs.common.io import read_json, write_json, write_text
+from PIL import Image
+
+from aerial_bts_nvs.common.io import read_json, sha256_file, write_json, write_text
 from aerial_bts_nvs.common.layout import pipeline_root, processed_data_root
 from aerial_bts_nvs.pipelines.phase3_final.finalize_submission import build_phase3_summary, finalize_scene
 
@@ -58,7 +61,8 @@ def validate_scene_artifacts(project_root: Path, scene_root: Path, pipeline_name
         raise ValueError(f"missing run artifacts for scene: {manifest['scene_id']}")
     if not test_pose_csv.exists():
         raise ValueError(f"missing test pose csv for scene: {manifest['scene_id']}")
-    rows = list(csv.DictReader(test_pose_csv.open("r", encoding="utf-8")))
+    with test_pose_csv.open("r", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
     render_count = len([path for path in render_root.iterdir() if path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES])
     if render_count != len(rows):
         raise ValueError(f"target render count mismatch for scene: {manifest['scene_id']}")
@@ -130,6 +134,64 @@ def run_mixed_finalize(
     return {"status": "ready", "scene_count": len(scene_summaries)}
 
 
+def package_final_submission(project_root: Path, final_dir: Path, policy_path: Path, archive_path: Path) -> dict:
+    policy = load_policy(policy_path)
+    processed_root = processed_data_root(project_root)
+    specs = validate_policy(policy, processed_root)
+    expected_members: list[tuple[Path, str]] = []
+    expected_scenes: set[str] = set()
+
+    for spec in specs:
+        manifest = read_json(processed_root / spec["scene_id"] / "manifest.json")
+        scene_name = Path(manifest["source_scene"]).name
+        scene_dir = final_dir / scene_name
+        test_pose_csv = Path(manifest.get("test_pose_csv", Path(manifest["source_scene"]) / "test" / "test_poses.csv"))
+        if not scene_dir.is_dir():
+            raise ValueError(f"missing final scene: {scene_name}")
+        expected_scenes.add(scene_name)
+        with test_pose_csv.open("r", encoding="utf-8") as handle:
+            rows = list(csv.DictReader(handle))
+        expected_names = [row["image_name"] for row in rows]
+        if any(Path(name).name != name for name in expected_names):
+            raise ValueError(f"nested or unsafe image name in {scene_name}")
+        actual_names = sorted(path.name for path in scene_dir.iterdir() if path.is_file())
+        if set(actual_names) != set(expected_names) or len(actual_names) != len(expected_names):
+            raise ValueError(f"final image names do not match test poses for {scene_name}")
+        for row in rows:
+            image_path = scene_dir / row["image_name"]
+            with Image.open(image_path) as image:
+                if image.mode != "RGB":
+                    raise ValueError(f"non-RGB final image: {image_path}")
+                expected_size = (int(row["width"]), int(row["height"]))
+                if image.size != expected_size:
+                    raise ValueError(f"final image size mismatch: {image_path}")
+            expected_members.append((image_path, f"{scene_name}/{row['image_name']}"))
+
+    actual_scenes = {path.name for path in final_dir.iterdir() if path.is_dir() and path.name != "_reports"}
+    if actual_scenes != expected_scenes:
+        raise ValueError(f"final scenes do not match policy: expected={sorted(expected_scenes)} actual={sorted(actual_scenes)}")
+
+    archive_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = archive_path.with_suffix(archive_path.suffix + ".tmp")
+    temporary.unlink(missing_ok=True)
+    with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for image_path, member in expected_members:
+            archive.write(image_path, member)
+    temporary.replace(archive_path)
+    expected_archive_names = sorted(member for _, member in expected_members)
+    with zipfile.ZipFile(archive_path) as archive:
+        if sorted(archive.namelist()) != expected_archive_names or archive.testzip() is not None:
+            raise RuntimeError("submission archive verification failed")
+    return {
+        "status": "ready",
+        "archive_path": str(archive_path),
+        "archive_sha256": sha256_file(archive_path),
+        "scene_count": len(expected_scenes),
+        "image_count": len(expected_members),
+        "size_bytes": archive_path.stat().st_size,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--project-root", default=".")
@@ -138,6 +200,8 @@ def main() -> None:
     parser.add_argument("--pipeline-name", default="phase2_real")
     parser.add_argument("--scene-id")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--package-only", action="store_true")
+    parser.add_argument("--archive-path")
     args = parser.parse_args()
     project_root = Path(args.project_root).resolve()
     final_dir = Path(args.final_dir)
@@ -146,14 +210,22 @@ def main() -> None:
     policy_path = Path(args.policy_path)
     if not policy_path.is_absolute():
         policy_path = project_root / policy_path
-    payload = run_mixed_finalize(
-        project_root=project_root,
-        final_dir=final_dir.resolve(),
-        policy_path=policy_path.resolve(),
-        pipeline_name=args.pipeline_name,
-        scene_id=args.scene_id,
-        dry_run=args.dry_run,
-    )
+    if args.package_only:
+        if not args.archive_path:
+            parser.error("--package-only requires --archive-path")
+        archive_path = Path(args.archive_path)
+        if not archive_path.is_absolute():
+            archive_path = project_root / archive_path
+        payload = package_final_submission(project_root, final_dir.resolve(), policy_path.resolve(), archive_path.resolve())
+    else:
+        payload = run_mixed_finalize(
+            project_root=project_root,
+            final_dir=final_dir.resolve(),
+            policy_path=policy_path.resolve(),
+            pipeline_name=args.pipeline_name,
+            scene_id=args.scene_id,
+            dry_run=args.dry_run,
+        )
     print(json.dumps(payload, indent=2))
 
 

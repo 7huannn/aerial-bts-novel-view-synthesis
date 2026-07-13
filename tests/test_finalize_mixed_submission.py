@@ -6,14 +6,54 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 from PIL import Image
 
-from scripts.finalize_mixed_submission import load_policy, run_mixed_finalize, validate_policy
+from scripts.finalize_mixed_submission import load_policy, package_final_submission, run_mixed_finalize, validate_policy
 
 
 class FinalizeMixedSubmissionTest(unittest.TestCase):
+    def test_package_final_submission_contains_only_exact_images(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "VAI_NVS_DATA/phase1/private_set1/HCM0249"
+            (source / "test").mkdir(parents=True)
+            test_poses = source / "test/test_poses.csv"
+            with test_poses.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=["image_name", "width", "height"])
+                writer.writeheader()
+                writer.writerow({"image_name": "0001.png", "width": "4", "height": "3"})
+            processed = root / "outputs/processed/hcm0249_private"
+            processed.mkdir(parents=True)
+            (processed / "manifest.json").write_text(
+                json.dumps({"scene_id": "hcm0249_private", "source_scene": str(source), "test_pose_csv": str(test_poses)}),
+                encoding="utf-8",
+            )
+            final_scene = root / "final/HCM0249"
+            final_scene.mkdir(parents=True)
+            Image.new("RGB", (4, 3)).save(final_scene / "0001.png")
+            reports = root / "final/_reports"
+            reports.mkdir()
+            (reports / "internal.json").write_text("{}", encoding="utf-8")
+            policy_path = root / "policy.json"
+            policy_path.write_text(
+                json.dumps({
+                    "pipeline_name": "phase2_real",
+                    "final_scene_order": ["hcm0249_private"],
+                    "scenes": {"hcm0249_private": {"output_tag": "selected"}},
+                }),
+                encoding="utf-8",
+            )
+            archive_path = root / "submission.zip"
+
+            payload = package_final_submission(root, root / "final", policy_path, archive_path)
+
+            self.assertEqual(payload["image_count"], 1)
+            with zipfile.ZipFile(archive_path) as archive:
+                self.assertEqual(archive.namelist(), ["HCM0249/0001.png"])
+
     def test_validate_policy_requires_explicit_scene_entries(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

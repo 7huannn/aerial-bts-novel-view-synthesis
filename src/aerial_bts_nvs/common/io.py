@@ -44,6 +44,14 @@ def write_text(path: Path, text: str) -> None:
     path.write_text(text + "\n", encoding="utf-8")
 
 
+def write_rgb(path: Path, image: np.ndarray) -> None:
+    output = Image.fromarray(image)
+    if path.suffix.lower() in {".jpg", ".jpeg"}:
+        output.save(path, quality=100, subsampling=0)
+    else:
+        output.save(path)
+
+
 def relpath(path: Path, start: Path) -> str:
     return os.path.relpath(path, start)
 

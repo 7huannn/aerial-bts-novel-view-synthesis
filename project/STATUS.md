@@ -30,9 +30,11 @@ Cycle 7 closed EXP-024: the HiDeGS mechanism completed legally and within the 8 
 
 Cycle 8 cleaned closed challengers: dedicated FeatSplat and HiDeGS Conda environments, recoverable method checkouts, package/download caches, failed retry datasets, depth weights/maps, checkpoints, renders, and copied point clouds were removed after compact evidence was retained. Root filesystem usage fell from `235 GB` to `142 GB` (approximately `93 GB` reclaimed); only `base` and `py311` Conda environments remain. See D-032.
 
+Cycle 9 found two score-path defects without changing the model. First, the mixed final directory had no strict archive builder; the legacy generic packager cannot represent per-scene selected tags and uses internal lowercase scene IDs. The new package-only validation produced `outputs/submissions/phase1-current-verified.zip` with exactly 8 scenes and 434 RGB images, SHA-256 `1d85afe8024e468d2f22be35bc7d0b7af270cb6f62cdc83181e9abff4e4184af`. Second, every current final checkpoint trained on only 90% of organizer images after profile selection, while the pipeline already supports production retraining on all images. Target `.JPG` files were also serialized with Pillow's default quality 75; the public renderer recorded pre-serialization PSNR `21.678765` versus `21.612863` after saved files, proving `.065902 dB` avoidable codec loss. EXP-025's standalone rerender produced no image because the cleaned gsplat JIT cache could not rebuild with the retained toolchain; this is execution evidence, not a quality verdict. EXP-026 is the approved production correction: all-image retraining plus quality-100 4:4:4 JPEG and strict packaging.
+
 ## Public-test diagnosis
 
-The retained public evidence is one 50-target HCM0031 set with ground truth, not an exported public leaderboard table. The contest brief confirms the official score formula: `0.4*(1-LPIPS) + 0.3*SSIM + 0.3*(PSNR/PSNR_max)`, averaged over all scenes, with `PSNR_max` selected by the organizer and not stated in the brief. The historical private score of approximately `55.91240` remains unverified. For the matched public baseline (`LPIPS=.180120`, `SSIM=.655964`, `PSNR=21.612863`), implied score×100 is approximately `78.4` if `PSNR_max=25`, `74.1` if `30`, `71.0` if `35`, `68.7` if `40`, and `65.4` if `50`. This replaces the unsupported assumption of a fixed 24-point gap; future claims remain conditional on `PSNR_max` and new-scene generalization.
+The retained public evidence includes one 50-target HCM0031 set with ground truth and the organizer's public Round-1 leaderboard API. The contest brief confirms `PSNR_norm = clamp(PSNR / PSNR_max, 0, 1)` and final score `0.4*(1-LPIPS) + 0.3*SSIM + 0.3*PSNR_norm`, averaged over all scenes, but still does not publish `PSNR_max` or implementation details for LPIPS/SSIM. The official API snapshot observed 2026-07-13 contains 149 entries: first place `77.0485`, second `77.0243`, and median `62.0953`; no public team has reached 80. The historical project score of approximately `55.91240` remains unlinked to a retained submission-detail record. For the matched public baseline (`LPIPS=.180120`, `SSIM=.655964`, `PSNR=21.612863`), implied score×100 is approximately `78.4` if `PSNR_max=25`, `74.1` if `30`, `71.0` if `35`, `68.7` if `40`, and `65.4` if `50`.
 
 - Baseline full-frame PSNR ranges from `19.752646` to `23.098855` dB (median `21.652942`). The contiguous `0059`–`0061` target sequence contains three of the four worst full-frame results and collapses the pose-derived BTS ROI to `17.104496`–`18.255625` dB. This is a systematic hard-view/region failure, not isolated pixel noise.
 - Native review of `0059` confirms the metric pattern: the large colored building remains recognizable, while the central BTS tower, cross-bracing, cables, and antenna edges smear or ghost and the distant skyline develops high-frequency floaters. EXP-021 changes this only marginally. The largest visible error is view-dependent thin-structure/geometry fidelity, not global color or missing coarse scene content.
@@ -106,14 +108,13 @@ Do not repeat any item below with a renamed profile, checkpoint swap, longer bud
 
 ## Next priority
 
-1. Preserve the existing mixed-scene Splatfacto production submission; do not promote EXP-021.
-2. EXP-022 and EXP-023 are closed; do not retry SAD-GS or rent/implement SAGS.
-3. Close score observability before claiming progress: obtain the organizer's exact LPIPS/SSIM implementations, `PSNR_max`, per-scene score behavior, and any manual-review rubric or feedback. Until then, report sensitivity rather than an 80+ claim.
-4. Preserve EXP-024's compact failed evidence and do not retry HiDeGS under a renamed profile, longer budget, alternate checkpoint, or loss/depth/representation knob.
-5. Resume read-only screening only after the failed HiDeGS direction is incorporated into the ranked failure model; no new modeling experiment is currently approved.
-6. Prepare a reproducibility dossier for later manual/compliance review; treat it as qualification insurance, not a source of leaderboard points.
+1. Preserve the existing mixed-scene final and verified archive as rollback artifacts.
+2. Execute EXP-026 once: retrain the selected profiles on all organizer images, write quality-100 4:4:4 JPEGs, finalize separately, and build the strict archive. This is the sole approved long production run.
+3. Obtain the organizer submission-detail metrics or exact LPIPS/SSIM implementations and `PSNR_max`; compare the verified archive before authorizing another model family.
+4. Keep EXP-020 through EXP-024 closed; do not retry their model, loss, geometry, depth, budget, or renamed-profile variants.
+5. After EXP-026 evidence returns, validate all eight export counts, 30k completion, VRAM, 434 targets, archive hash, and any new leaderboard score before promotion.
 
-No modeling direction is currently approved. Do not run or rent compute for any method without direct evidence supporting a realistic 70–80 score path. Paid compute additionally requires explicit user approval with a numeric spend cap, scope, and kill criteria recorded canonically.
+No new model family is approved. EXP-026 is approved because it is the final-data retrain of selected profiles, not a new search direction. Paid compute remains prohibited without a numeric spend cap.
 
 ## Known risks and blockers
 

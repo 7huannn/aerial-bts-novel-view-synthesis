@@ -300,3 +300,28 @@ Append-only. Supersede an earlier decision with a new entry; do not rewrite the 
 - Result: Root filesystem use fell from `235 GB` to `142 GB`, reclaiming approximately `93 GB`. Only the pre-existing `base` and `py311` Conda environments remain. Challenger storage fell from approximately `120 MB` FeatSplat, `4.1 MB` SAD-GS, and `360 MB` HiDeGS to `440 KB`, `228 KB`, and `184 KB` respectively.
 - Retained evidence: `outputs/challengers/featsplat/hcm0031_public/pilot-latent8-native-15k-eval/gate_result.json`; `outputs/evaluation/hcm0031_public/hidegs_gate-final/gate_result.json`; compact FeatSplat, SAD-GS, and HiDeGS logs and provenance files.
 - Recovery: External repositories and pretrained weights are recoverable from the pinned commits and URLs recorded in D-022, D-030, EXP-020, EXP-022, and EXP-024. Failed checkpoints and renders are intentionally not retained because their aggregate metrics and verdicts are canonical and none is a promotion candidate.
+
+## D-033 — Calibrate the 80 target against the official public leaderboard
+
+- Date: 2026-07-13
+- Status: active.
+- Evidence: Official public endpoints `https://competition.viettel.vn/api/contests/var-2026` and `https://competition.viettel.vn/api/leaderboards/019e649f-4ea3-72db-9dca-f18b72550510`; user-provided contest brief.
+- Finding: The brief defines `PSNR_norm = clamp(PSNR / PSNR_max, 0, 1)` but does not disclose `PSNR_max` or exact LPIPS/SSIM code. The observed Round-1 leaderboard has 149 entries, top score `77.0485`, second `77.0243`, and median `62.0953`; 80 is above every public result, not an ordinary baseline threshold.
+- Decision: Continue targeting 80, but evaluate decisions against verified component movement and distance to the public leader. Do not claim a local 80-equivalent until `PSNR_max` and exact metric implementations are known.
+
+## D-034 — Require strict mixed-scene packaging
+
+- Date: 2026-07-13
+- Status: active.
+- Finding: The legacy generic packager uses internal scene IDs and one uniform output tag, so it cannot package the selected mixed final correctly. The mixed finalizer previously produced a directory but no verified ZIP.
+- Decision: Package only through `scripts/finalize_mixed_submission.py --package-only`. It must validate exact policy scenes, test-pose filenames/counts/dimensions, RGB mode, archive members, and CRC; `_reports` must never enter the archive.
+- Evidence: `outputs/submissions/phase1-current-verified.zip`, 8 scenes, 434 images, 103,867,490 bytes, SHA-256 `1d85afe8024e468d2f22be35bc7d0b7af270cb6f62cdc83181e9abff4e4184af`.
+
+## D-035 — Retrain selected production profiles on all organizer images
+
+- Date: 2026-07-13
+- Status: active.
+- Decision: Approve EXP-026 as the sole next production run. Preserve current final as rollback; retrain the selected from-scratch Splatfacto profile per scene using all organizer images, save required JPEG targets at quality 100 with 4:4:4 chroma, finalize to `final_all_images`, and package strictly.
+- Why: Current final exports omit approximately 10% of legal organizer images in every scene because heldout selection artifacts were promoted directly. Model selection must use heldout data, but the final fitted model should use all available training observations. This is higher-confidence than another model replacement and directly targets coverage/generalization.
+- Boundary: In-sample diagnostics cannot prove hidden-target improvement. Do not overwrite the rollback final or claim success until the user returns complete run evidence and, ideally, an official score. Any failed scene root created by the launcher is cleaned automatically; successful production artifacts are retained.
+- Approval: `human:2026-07-13-user-authorizes-autonomous-decisions-maximizing-80-plus`.

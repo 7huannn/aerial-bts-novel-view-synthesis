@@ -12,7 +12,7 @@ from PIL import Image
 from nerfstudio.cameras.cameras import Cameras, CameraType
 from nerfstudio.utils.eval_utils import eval_setup
 
-from ...common.io import resolve_from_manifest
+from ...common.io import resolve_from_manifest, write_rgb
 from ...common.metrics import compare_images, compare_images_full_frame, compute_lpips_value, reduce_metrics, try_create_lpips, white_mask_like
 
 
@@ -92,7 +92,7 @@ def main() -> None:
             outputs = pipeline.model.get_outputs_for_camera(make_camera(target_view, device))
         image = np.clip(outputs["rgb"].detach().cpu().numpy() * 255.0, 0, 255).astype(np.uint8)
         image_name = target_view.get("image_name", f"{target_view['frame_id']}.png")
-        Image.fromarray(image).save(target_dir / image_name)
+        write_rgb(target_dir / image_name, image)
         gt_image = target_view.get("gt_image")
         if gt_image:
             gt_path = resolve_from_manifest(scene_dir, gt_image)

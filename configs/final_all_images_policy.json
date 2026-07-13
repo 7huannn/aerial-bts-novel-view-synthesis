@@ -1,0 +1,23 @@
+{
+  "pipeline_name": "phase2_real",
+  "final_scene_order": [
+    "hcm0249_private",
+    "hcm0254_private",
+    "hcm0276_private",
+    "hcm1439_private",
+    "hni0131_private",
+    "hni0265_private",
+    "hni0366_private",
+    "hni0437_private"
+  ],
+  "scenes": {
+    "hcm0249_private": {"phase2_profile": "aa", "output_tag": "phase2-final-all-images-30k"},
+    "hcm0254_private": {"phase2_profile": "aa-no-mask", "output_tag": "phase2-final-all-images-30k"},
+    "hcm0276_private": {"phase2_profile": "aa-no-mask", "output_tag": "phase2-final-all-images-30k"},
+    "hcm1439_private": {"phase2_profile": "aa", "output_tag": "phase2-final-all-images-30k"},
+    "hni0131_private": {"phase2_profile": "aa-no-mask-lessdown", "output_tag": "phase2-final-all-images-30k"},
+    "hni0265_private": {"phase2_profile": "aa-no-mask", "output_tag": "phase2-final-all-images-30k"},
+    "hni0366_private": {"phase2_profile": "aa-no-mask", "output_tag": "phase2-final-all-images-30k"},
+    "hni0437_private": {"phase2_profile": "aa-no-mask", "output_tag": "phase2-final-all-images-30k"}
+  }
+}
