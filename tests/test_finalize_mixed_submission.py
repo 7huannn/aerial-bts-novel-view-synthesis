@@ -54,6 +54,52 @@ class FinalizeMixedSubmissionTest(unittest.TestCase):
             with zipfile.ZipFile(archive_path) as archive:
                 self.assertEqual(archive.namelist(), ["HCM0249/0001.png"])
 
+    def test_package_final_submission_reencodes_jpeg_with_size_limit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "source/HCM0249"
+            (source / "test").mkdir(parents=True)
+            test_poses = source / "test/test_poses.csv"
+            with test_poses.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=["image_name", "width", "height"])
+                writer.writeheader()
+                writer.writerow({"image_name": "0001.JPG", "width": "64", "height": "48"})
+            processed = root / "outputs/processed/hcm0249_private"
+            processed.mkdir(parents=True)
+            (processed / "manifest.json").write_text(
+                json.dumps({"scene_id": "hcm0249_private", "source_scene": str(source), "test_pose_csv": str(test_poses)}),
+                encoding="utf-8",
+            )
+            final_scene = root / "final/HCM0249"
+            final_scene.mkdir(parents=True)
+            Image.effect_noise((64, 48), 80).convert("RGB").save(final_scene / "0001.JPG", quality=100, subsampling=0)
+            policy_path = root / "policy.json"
+            policy_path.write_text(
+                json.dumps({
+                    "pipeline_name": "phase2_real",
+                    "final_scene_order": ["hcm0249_private"],
+                    "scenes": {"hcm0249_private": {"output_tag": "selected"}},
+                }),
+                encoding="utf-8",
+            )
+            archive_path = root / "submission.zip"
+
+            payload = package_final_submission(
+                root,
+                root / "final",
+                policy_path,
+                archive_path,
+                jpeg_quality=97,
+                max_archive_bytes=100_000,
+            )
+
+            self.assertEqual(payload["jpeg_quality"], 97)
+            self.assertLessEqual(payload["size_bytes"], 100_000)
+            with zipfile.ZipFile(archive_path) as archive:
+                with archive.open("HCM0249/0001.JPG") as handle, Image.open(handle) as image:
+                    self.assertEqual(image.mode, "RGB")
+                    self.assertEqual(image.size, (64, 48))
+
     def test_validate_policy_requires_explicit_scene_entries(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

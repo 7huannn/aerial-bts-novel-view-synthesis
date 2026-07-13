@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import io
 import json
 import zipfile
 from pathlib import Path
@@ -134,7 +135,16 @@ def run_mixed_finalize(
     return {"status": "ready", "scene_count": len(scene_summaries)}
 
 
-def package_final_submission(project_root: Path, final_dir: Path, policy_path: Path, archive_path: Path) -> dict:
+def package_final_submission(
+    project_root: Path,
+    final_dir: Path,
+    policy_path: Path,
+    archive_path: Path,
+    jpeg_quality: int | None = None,
+    max_archive_bytes: int | None = None,
+) -> dict:
+    if jpeg_quality is not None and not 1 <= jpeg_quality <= 100:
+        raise ValueError("jpeg_quality must be between 1 and 100")
     policy = load_policy(policy_path)
     processed_root = processed_data_root(project_root)
     specs = validate_policy(policy, processed_root)
@@ -176,7 +186,17 @@ def package_final_submission(project_root: Path, final_dir: Path, policy_path: P
     temporary.unlink(missing_ok=True)
     with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for image_path, member in expected_members:
-            archive.write(image_path, member)
+            if jpeg_quality is not None and image_path.suffix.lower() in {".jpg", ".jpeg"}:
+                with Image.open(image_path) as image:
+                    encoded = io.BytesIO()
+                    image.save(encoded, "JPEG", quality=jpeg_quality, subsampling=0, optimize=True)
+                archive.writestr(member, encoded.getvalue())
+            else:
+                archive.write(image_path, member)
+    if max_archive_bytes is not None and temporary.stat().st_size > max_archive_bytes:
+        size = temporary.stat().st_size
+        temporary.unlink()
+        raise ValueError(f"submission archive exceeds limit: {size} > {max_archive_bytes} bytes")
     temporary.replace(archive_path)
     expected_archive_names = sorted(member for _, member in expected_members)
     with zipfile.ZipFile(archive_path) as archive:
@@ -189,6 +209,8 @@ def package_final_submission(project_root: Path, final_dir: Path, policy_path: P
         "scene_count": len(expected_scenes),
         "image_count": len(expected_members),
         "size_bytes": archive_path.stat().st_size,
+        "jpeg_quality": jpeg_quality,
+        "max_archive_bytes": max_archive_bytes,
     }
 
 
@@ -202,6 +224,8 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--package-only", action="store_true")
     parser.add_argument("--archive-path")
+    parser.add_argument("--jpeg-quality", type=int)
+    parser.add_argument("--max-archive-mib", type=float)
     args = parser.parse_args()
     project_root = Path(args.project_root).resolve()
     final_dir = Path(args.final_dir)
@@ -216,7 +240,15 @@ def main() -> None:
         archive_path = Path(args.archive_path)
         if not archive_path.is_absolute():
             archive_path = project_root / archive_path
-        payload = package_final_submission(project_root, final_dir.resolve(), policy_path.resolve(), archive_path.resolve())
+        max_archive_bytes = int(args.max_archive_mib * 1024 * 1024) if args.max_archive_mib is not None else None
+        payload = package_final_submission(
+            project_root,
+            final_dir.resolve(),
+            policy_path.resolve(),
+            archive_path.resolve(),
+            jpeg_quality=args.jpeg_quality,
+            max_archive_bytes=max_archive_bytes,
+        )
     else:
         payload = run_mixed_finalize(
             project_root=project_root,

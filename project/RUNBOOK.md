@@ -177,13 +177,27 @@ PYTHONPATH=src python scripts/finalize_mixed_submission.py \
   --package-only --archive-path outputs/submissions/phase1-current-verified.zip
 ```
 
-EXP-026 is a user-executed long task. Purpose: refit the eight selected Splatfacto profiles on 100% of organizer images, render quality-100 4:4:4 targets, finalize separately, and create a verified ZIP. Estimated runtime is `6–12 hours` on the local RTX 4060 Laptop GPU, based on approximately 40–90 minutes per 30k scene plus rendering; do not execute it through an interactive Codex turn. Requirements: the retained `py311` environment, NVIDIA GPU with 8 GB VRAM, approximately 30 GB free disk, all current processed manifests/checkpoints, and no competing GPU process. Run from the repository root:
+EXP-026 completed all eight production-all-images runs. The command below remains the reproducibility/resume path; it skips completed scenes and now packages the q100 masters at q97 to satisfy the portal limit:
 
 ```bash
 bash scripts/run_final_all_images.sh 2>&1 | tee outputs/final_all_images.log
 ```
 
-Expected outputs are eight run roots under `outputs/runs/*/phase2_real/phase2-final-all-images-30k`, a separate `final_all_images/` directory, `outputs/submissions/phase1-all-images-q100.zip`, and the terminal log. The launcher skips completed scenes, refuses ambiguous partial runs, deletes the active failed scene root, and relies on the harness to delete temporary build/cache resources. Return the complete log, archive JSON printed at the end, and any leaderboard result; Codex then validates EXP-026 without inferring hidden quality from in-sample metrics.
+Verified outputs are eight run roots under `outputs/runs/*/phase2_real/phase2-final-all-images-30k`, `final_all_images/`, `outputs/submissions/phase1-all-images-q97.zip`, and the terminal log. The launcher skips completed scenes, refuses ambiguous partial runs, deletes the active failed scene root, and relies on the harness to delete temporary build/cache resources. The q100 masters remain untouched; only ZIP members are transcoded.
+
+Rebuild only the upload archive without retraining:
+
+```bash
+PYTHONPATH=src /home/thuan/miniconda3/envs/py311/bin/python \
+  scripts/finalize_mixed_submission.py \
+  --project-root . --final-dir final_all_images \
+  --policy-path configs/final_all_images_policy.json \
+  --package-only \
+  --archive-path outputs/submissions/phase1-all-images-q97.zip \
+  --jpeg-quality 97 --max-archive-mib 350
+```
+
+Submit only that q97 archive. Its verified size is 323,512,840 bytes and SHA-256 is `663357cfa68cba2d0c4835760c5f462f7275ad7686d96db19c984b45d3d4c7f2`. Do not manually ZIP the directory: that includes directory records and bypasses strict member validation.
 
 ## Training protocol
 

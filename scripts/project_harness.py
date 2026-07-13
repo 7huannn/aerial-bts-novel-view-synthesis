@@ -23,7 +23,7 @@ ENTRYPOINTS = (
 )
 FINAL_STATUSES = {"succeeded", "failed", "saturated", "invalid", "mechanics_only", "cancelled"}
 ALL_STATUSES = FINAL_STATUSES | {"proposed", "approved", "running"}
-EXCLUDED_DOC_ROOTS = {"external", "outputs", "outputs_server", "final", ".git", ".pytest_cache"}
+EXCLUDED_DOC_ROOTS = {"external", "outputs", "outputs_server", "final", "final_all_images", ".git", ".pytest_cache"}
 SCRATCH_ENV = {
     "PROJECT_HARNESS_SCRATCH": ".",
     "TMPDIR": "tmp",

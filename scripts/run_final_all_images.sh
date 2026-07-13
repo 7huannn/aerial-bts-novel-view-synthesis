@@ -11,7 +11,7 @@ PYTHON="${PYTHON:-/home/thuan/miniconda3/envs/py311/bin/python}"
 TAG="phase2-final-all-images-30k"
 POLICY="configs/final_all_images_policy.json"
 FINAL_DIR="final_all_images"
-ARCHIVE="outputs/submissions/phase1-all-images-q100.zip"
+ARCHIVE="outputs/submissions/phase1-all-images-q97.zip"
 
 export PATH="$(dirname "$PYTHON"):$PATH"
 export PYTHONPATH="src"
@@ -77,5 +77,6 @@ done
   --project-root . --final-dir "$FINAL_DIR" --policy-path "$POLICY"
 "$PYTHON" scripts/finalize_mixed_submission.py \
   --project-root . --final-dir "$FINAL_DIR" --policy-path "$POLICY" \
-  --package-only --archive-path "$ARCHIVE"
+  --package-only --archive-path "$ARCHIVE" \
+  --jpeg-quality 97 --max-archive-mib 350
 trap - EXIT

@@ -320,8 +320,17 @@ Append-only. Supersede an earlier decision with a new entry; do not rewrite the 
 ## D-035 — Retrain selected production profiles on all organizer images
 
 - Date: 2026-07-13
-- Status: active.
+- Status: completed.
 - Decision: Approve EXP-026 as the sole next production run. Preserve current final as rollback; retrain the selected from-scratch Splatfacto profile per scene using all organizer images, save required JPEG targets at quality 100 with 4:4:4 chroma, finalize to `final_all_images`, and package strictly.
 - Why: Current final exports omit approximately 10% of legal organizer images in every scene because heldout selection artifacts were promoted directly. Model selection must use heldout data, but the final fitted model should use all available training observations. This is higher-confidence than another model replacement and directly targets coverage/generalization.
 - Boundary: In-sample diagnostics cannot prove hidden-target improvement. Do not overwrite the rollback final or claim success until the user returns complete run evidence and, ideally, an official score. Any failed scene root created by the launcher is cleaned automatically; successful production artifacts are retained.
 - Approval: `human:2026-07-13-user-authorizes-autonomous-decisions-maximizing-80-plus`.
+
+## D-036 — Bound the final archive to the official 350 MiB portal limit
+
+- Date: 2026-07-13
+- Status: active.
+- Finding: The official current submission frontend defines `zip:350*1024*1024`. EXP-026's strict q100 archive is structurally valid but 602,803,544 bytes and therefore cannot be selected by the portal. The problem statement's 200–300 MB table describes Round-1 scene data, not the upload constant.
+- Decision: Preserve quality-100 files as immutable masters and build the upload archive directly at optimized JPEG quality 97 with 4:4:4 sampling. Enforce 367,001,600 bytes in the strict packager; never manually ZIP `final_all_images` or submit the q100 archive.
+- Why q97: Across all 434 masters, q98 projected 365,876,961 image bytes before ZIP overhead and was unsafe. Q97 produced 323,512,840 bytes with 43,488,760-byte headroom and mean/min q100-to-q97 PSNR `46.151142/45.034714` dB.
+- Evidence: `outputs/submissions/phase1-all-images-q97.zip`, SHA-256 `663357cfa68cba2d0c4835760c5f462f7275ad7686d96db19c984b45d3d4c7f2`; `outputs/evaluation/submission_q97_validation.json`; official frontend `https://competition.viettel.vn/assets/SubmitPhase-Dy8A3lKY.js`.
