@@ -15,6 +15,7 @@ ARCHIVE="outputs/submissions/phase1-all-images-q100.zip"
 
 export PATH="$(dirname "$PYTHON"):$PATH"
 export PYTHONPATH="src"
+export ALLOW_FULL_TRAIN=1
 
 gsplat_so="$HOME/.cache/torch_extensions/py311_cu130/gsplat_cuda/gsplat_cuda.so"
 if [[ ! -f "$gsplat_so" ]]; then
@@ -23,6 +24,16 @@ if [[ ! -f "$gsplat_so" ]]; then
 fi
 mkdir -p "$TORCH_EXTENSIONS_DIR/gsplat_cuda"
 cp "$gsplat_so" "$TORCH_EXTENSIONS_DIR/gsplat_cuda/gsplat_cuda.so"
+
+current_run=""
+cleanup_failed_run() {
+  code=$?
+  if [[ $code -ne 0 && -n "$current_run" ]]; then
+    rm -rf "$current_run"
+  fi
+  exit "$code"
+}
+trap cleanup_failed_run EXIT
 
 mapfile -t jobs < <("$PYTHON" - <<'PY'
 import json
@@ -44,6 +55,7 @@ for job in "${jobs[@]}"; do
     echo "Partial run requires inspection before resume: $run_root" >&2
     exit 1
   fi
+  current_run="$run_root"
   extra=()
   if [[ -f "outputs/runs/_env/phase2_real/$TAG/00_prepare_env_gsplat/prepare_report.json" ]]; then
     extra+=(--skip-prepare)
@@ -58,6 +70,7 @@ for job in "${jobs[@]}"; do
     --phase2-profile "$profile" \
     --production-all-images \
     "${extra[@]}"
+  current_run=""
 done
 
 "$PYTHON" scripts/finalize_mixed_submission.py \
@@ -65,3 +78,4 @@ done
 "$PYTHON" scripts/finalize_mixed_submission.py \
   --project-root . --final-dir "$FINAL_DIR" --policy-path "$POLICY" \
   --package-only --archive-path "$ARCHIVE"
+trap - EXIT
