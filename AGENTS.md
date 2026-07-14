@@ -1,6 +1,7 @@
 # Codex repository instructions
 
 <!-- PROJECT_HARNESS: project/README.md -->
+<!-- LONG_TASK_POLICY: human-execution-over-15-minutes -->
 
 This repository is context-independent. Chat history, prior Codex memory, old plans, and generated Markdown are not authority. The repository is the single source of truth.
 
@@ -10,6 +11,10 @@ Before every task, regardless of where the conversation starts:
 2. Read the complete output: current state, decisions, completed work, experiments, successes, failures, constraints, and priorities.
 3. Treat the printed files under `project/` as the only project knowledge source of truth.
 4. Inspect chat history only as a request source, never as project-state authority.
+
+Before executing any command or workflow, estimate its wall-clock runtime. If it is expected to take more than 15 minutes, Codex must not execute it. Codex must instead give the user its purpose, time estimate, complete CLI command or script, required arguments, hardware requirements, and expected outputs. The user runs it and returns logs, metrics, and artifacts.
+
+Codex must not infer the outcome of handed-off work or mark it running, completed, succeeded, failed, or otherwise update project results until the user provides verifiable execution evidence. After evidence arrives, Codex validates it, compares it with the registered baseline and gates, and only then updates the canonical history, decisions, status, and next priority.
 
 For any training, model/evaluator/data change, quality experiment, optimization, or strategy implementation:
 

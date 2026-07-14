@@ -461,6 +461,31 @@ PYTHON=/home/thuan/miniconda3/envs/hidegs/bin/python \
 
 Return the complete terminal output and confirm those paths exist. Do not change the commit, depth encoder, resolution, iteration count, gates, loss weights, or retry behavior. Codex will verify exact provenance, 50-frame completeness, metric/render hashes, LPIPS, hard `0059–0061` artifacts, native review, peak VRAM, and every registered gate before updating EXP-024.
 
+## EXP-028 GIMM-VFI closed provenance
+
+EXP-028 completed and failed every quality gate under D-038. The commands and setup details below are provenance only. Do not execute this launcher again or alter its checkpoint, timestep, downsample, bracket, policy, or scene scope.
+
+The completed process took 9m22s on the RTX 4060 Laptop GPU. The exact historical command was:
+
+```bash
+cd /media/thuan/Workspace/project/aerial-bts-novel-view-synthesis
+
+bash scripts/run_gimm_vfi_quality_pilot.sh 2>&1 \
+  | tee outputs/exp028_softsplat_fixed_terminal.log
+```
+
+The launcher gates EXP-028, pins upstream commit `dbc56449994a3c2e045d46fd46bed570239913f8`, installs NVIDIA `cuda-libraries=11.7.0` inside scratch, exports that matched prefix as `CUDA_HOME`, and validates both a CuPy GPU operation and GIMM's compiled soft-splat kernel before downloading and verifying the three official checkpoints. The bundle provides the matched CUDA runtime, NVRTC, cuBLAS, cuFFT, cuRAND, cuSolver, and cuSparse libraries required by the CuPy wheel. The launcher fixes inference downsampling at `0.5`, renders both checkpoints, and evaluates all four predeclared checkpoint-policy results. The public promotion floor is score `>=78`, PSNR `>=27`, SSIM `>=.80`, LPIPS `<=.12`, improvement in all three components, and at least `35/50` frame wins; score `>=82` is the separate private-80 readiness condition. Native tower/cable review remains required after a metric pass.
+
+Retained final evidence is:
+
+- compact provenance and logs under `outputs/challengers/gimm-vfi/hcm0031_public/exp028-flowformer-softsplat-fixed/`;
+- complete metrics at `outputs/evaluation/hcm0031_public/gimm_vfi_gate-softsplat-fixed/gate_result.json`;
+- the complete terminal transcript at `outputs/exp028_softsplat_fixed_terminal.log`.
+
+The temporary Conda environment, package/download caches, GIMM-VFI checkout, three model files, raw renders, and failed selected images were deleted automatically. Compact logs, metadata, and the gate result remain. The final run exited `0`, rendered `50+50` targets, and cleaned scratch; its best policy scored only `39.363311` versus baseline `65.717465` and won `0/50` frames.
+
+Three dependency failures and one bounded mechanics smoke preceded the valid final run. Their duplicate compact directories and terminal logs were deleted under D-039 after the final metrics, configuration, environment, commit, weight hashes, and runtime evidence were safely retained. They are reproducible from the pinned launcher but must not be rerun because EXP-028 is closed.
+
 ## Artifact and recovery rules
 
 ## Competition reproducibility dossier

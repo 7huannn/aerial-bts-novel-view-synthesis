@@ -34,6 +34,10 @@ Codex must read the complete output. Do not substitute chat history or a generat
 
 Only files in this folder may state project conclusions. `outputs/`, `final/_reports/`, `reports/`, Git commits, logs, and third-party READMEs are evidence. If evidence changes a conclusion, update this folder in the same task.
 
+## Permanent objective
+
+The project is goal-driven: achieve a stable, reproducible competition evaluation score of `80+` while preserving reconstruction quality and preventing regressions. `POLICY.md` defines the mandatory autonomous research loop and experiment constraints; `STATUS.md` records the verified distance from the objective and current bottleneck. Experiment count is never a progress metric.
+
 ## Required end-of-task writeback
 
 - Every task: Codex reviews all canonical owners below and updates every file affected by the completed work before handoff.
@@ -44,6 +48,8 @@ Only files in this folder may state project conclusions. `outputs/`, `final/_rep
 - Run `python scripts/project_harness.py check` before handoff.
 
 This writeback is part of task completion. Code, analysis, or an experiment without the corresponding repository context update is incomplete.
+
+Exception: handing a greater-than-15-minute execution to the user does not complete that execution. Codex must not write an assumed result or progress transition. Result writeback happens only after the user returns verifiable logs, metrics, and artifacts.
 
 ## Repository shape
 

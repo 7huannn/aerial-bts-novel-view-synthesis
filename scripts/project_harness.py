@@ -24,6 +24,9 @@ ENTRYPOINTS = (
 FINAL_STATUSES = {"succeeded", "failed", "saturated", "invalid", "mechanics_only", "cancelled"}
 ALL_STATUSES = FINAL_STATUSES | {"proposed", "approved", "running"}
 EXCLUDED_DOC_ROOTS = {"external", "outputs", "outputs_server", "final", "final_all_images", ".git", ".pytest_cache"}
+LONG_TASK_MARKER = "LONG_TASK_POLICY: human-execution-over-15-minutes"
+PUBLIC_EVIDENCE_MARKER = "PUBLIC_EVIDENCE_POLICY: required-before-experiment"
+GOAL_DRIVEN_MARKER = "GOAL_DRIVEN_POLICY: reproducible-score-80-plus"
 SCRATCH_ENV = {
     "PROJECT_HARNESS_SCRATCH": ".",
     "TMPDIR": "tmp",
@@ -60,6 +63,13 @@ def check() -> list[str]:
     for path in ENTRYPOINTS:
         if not path.is_file() or marker not in path.read_text(encoding="utf-8"):
             errors.append(f"missing harness marker: {path.relative_to(ROOT)}")
+    for path in (ROOT / "AGENTS.md", PROJECT / "POLICY.md"):
+        if path.is_file() and LONG_TASK_MARKER not in path.read_text(encoding="utf-8"):
+            errors.append(f"missing long-task policy marker: {path.relative_to(ROOT)}")
+    if PUBLIC_EVIDENCE_MARKER not in (PROJECT / "POLICY.md").read_text(encoding="utf-8"):
+        errors.append("missing public-evidence experiment policy")
+    if GOAL_DRIVEN_MARKER not in (PROJECT / "POLICY.md").read_text(encoding="utf-8"):
+        errors.append("missing permanent 80+ objective policy")
     seen: set[str] = set()
     required = {
         "id", "date", "method", "scope", "hypothesis", "change", "baseline",
@@ -87,6 +97,8 @@ def check() -> list[str]:
                     errors.append(f"{experiment_id} is executable but lacks {field}")
             if not (row.get("approval") or "").startswith("human:"):
                 errors.append(f"{experiment_id} approval must start with 'human:'")
+            if "80+" not in (row.get("change") or ""):
+                errors.append(f"{experiment_id} expected impact must explain its path toward 80+")
 
     allowed_root_markdown = {"README.md", "AGENTS.md"}
     for path in ROOT.rglob("*.md"):
