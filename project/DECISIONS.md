@@ -370,3 +370,41 @@ Append-only. Supersede an earlier decision with a new entry; do not rewrite the 
 - Result: Removed 434,136 bytes. No Conda environment, CUDA package bundle, checkout, checkpoint, cache, raw render, or selected candidate remained before this cleanup because harness scratch had already removed them. Retained footprint is approximately 160 KB final provenance, 60 KB terminal log, and 8 KB gate evidence.
 - Rerun state: EXP-028 remains `failed`; `project_harness.py gate EXP-028` blocks execution. Cleanup does not reopen or clear that safety block.
 - Retained evidence: `outputs/exp028_softsplat_fixed_terminal.log`; `outputs/challengers/gimm-vfi/hcm0031_public/exp028-flowformer-softsplat-fixed/`; `outputs/evaluation/hcm0031_public/gimm_vfi_gate-softsplat-fixed/gate_result.json`; canonical EXP-028 result and D-038.
+
+## D-040 — Refresh the Round-1 top-eight target and close the stale GIMM priority
+
+- Date: 2026-07-14
+- Status: active.
+- Evidence: live contest metadata at `https://competition.viettel.vn/api/contests/var-2026`; live Round-1 board at `https://competition.viettel.vn/api/leaderboards/019e649f-4ea3-72db-9dca-f18b72550510`; EXP-028 and D-038.
+- Finding: AeroLogos is currently rank `116/173` at `57.5511`; rank 8 is `76.6389`; the leader is `77.5355`. Round 1 closes on `2026-07-30`, so the verified current gap to top 8 is `19.0878` points.
+- Decision: Remove the stale instruction to execute GIMM from `STATUS.md`. EXP-028 is closed and must not be reopened. The only permissible next quality direction is a fresh, evidence-backed method that addresses under-resolved multi-view geometry with a bounded local/public pilot; feed-forward multi-view geometry is the leading screen, not yet an approved experiment.
+- Research screen: MVSplat and MVSGaussian have public code/checkpoints and multi-view cost-volume evidence on non-aerial datasets; MuGS has a public paper and a repository without usable implementation/weights; AeroDGS is aerial-specific but its code is still announced as forthcoming. None currently passes the project's 70–80 candidacy gate.
+
+## D-041 — Approve one bounded MVSGaussian public pilot
+
+- Date: 2026-07-14.
+- Status: approved; result pending user execution.
+- Approval: `human:2026-07-14-user-approves-mvsgs-pilot`.
+- Decision: Register EXP-029 as the single next quality experiment. Pin MVSGaussian commit `86ee0df0058a866733b5d778c05774d79297d6f5` and its public DTU-pretrained checkpoint; use only the unchanged 200-image HCM0031 organizer manifest, exact target poses, and three nearest legal source images. Do not read target pixels, fine-tune, add views, run private scenes, or reopen GIMM.
+- Rationale: the retained public diagnosis finds sparse COLMAP support strongly correlated with BTS ROI quality (`r=.810403`), while MVSGaussian is a materially different, executable feed-forward multi-view geometry family with public code, checkpoint, and outdoor evidence. Its aerial transfer remains unproven, so approval is limited to one 50-target pilot and does not waive the project's 70–80 evidence or 8 GB gates.
+- Handoff: setup and execution are expected to exceed 15 minutes and are therefore user-run via `scripts/run_mvsgs_quality_pilot.sh`. Keep EXP-029 `approved` until complete terminal output, exact output inventory, gate JSON, pinned provenance, and peak VRAM are returned and verified.
+- Promotion: only a public composite score `>=78`, PSNR `>=27`, SSIM `>=.80`, true LPIPS `<=.12`, all-component improvement, `>=35/50` frame wins, BTS-proxy gain `>=.30 dB`, focus multiplier `>=1.10`, and clean native review can authorize a private candidate. Otherwise close EXP-029 and retain the accepted q97 archive.
+- Evidence: `project/EXPERIMENTS.tsv` EXP-029; `outputs/processed/hcm0031_public/manifest.json`; `outputs/evaluation/hcm0031_public/fregs_gate/baseline.json`; `scripts/mvsgs_contest_dataset.py`; `scripts/mvsgs_contest_evaluator.py`; `scripts/eval_mvsgs_gate.py`; `scripts/run_mvsgs_quality_pilot.sh`; https://github.com/TQTQliu/MVSGaussian/tree/86ee0df0058a866733b5d778c05774d79297d6f5; https://arxiv.org/abs/2405.12218.
+
+## D-042 — Recover EXP-029 setup without changing the quality pilot
+
+- Date: 2026-07-14.
+- Status: active; quality execution still pending.
+- Evidence: `outputs/exp029_mvsgs_terminal.log` (initial Conda failure); `outputs/exp029_mvsgs_fixed_terminal.log` (detached retry); current retry under `outputs/challengers/mvsgs/hcm0031_public/exp029-fixed3/`.
+- Finding: the initial command stopped before model execution because the local Conda configuration used strict channel priority and excluded Python 3.7.13. A conda-forge-only override then showed that exact Python build is currently supplied by the configured defaults channel. The correct minimal fix is `--no-channel-priority` while retaining configured channels. The upstream requirements also request optional FFmpeg/ PyAV extras that are unnecessary for this inference path and fail to build due missing system FFmpeg development libraries.
+- Decision: retain the pinned Python 3.7.13 requirement, disable strict channel priority for environment creation, and install the upstream requirements with only `imageio[ffmpeg]` and `imageio[pyav]` removed. Do not alter the checkpoint, input views, target poses, gates, or model code.
+- Lifecycle: EXP-029 stays `approved`; setup logs are not quality evidence and do not authorize private rendering or promotion.
+
+## D-043 — Close EXP-029 after decisive public quality failure
+
+- Date: 2026-07-14.
+- Status: active; EXP-029 failed and is closed.
+- Evidence: `outputs/evaluation/hcm0031_public/mvsgs_gate/gate_result.json`; `outputs/challengers/mvsgs/hcm0031_public/exp029/renders`; `outputs/exp029_mvsgs_retry3.log`; `outputs/exp029_gate_final.log`.
+- Mechanics: The launcher recovered the Python 3.7.13/Conda issue, built the pinned CUDA extensions with CUDA 11.6 and GCC 10.4, and rendered exactly 50 legal targets. Full-resolution final rasterization requested 9.95 GiB on a 7.62 GiB GPU; a 0.5 final-level render completed and was resized to native `1320x989` outputs.
+- Result: Candidate score `18.169278`, PSNR `10.959292`, SSIM `.243135`, true LPIPS `.892509`, BTS-proxy PSNR `10.617256`, focus ratio `.008684`, and `0/50` frame wins versus baseline score `65.717465`. Native review shows warped/blurred geometry, so this is a valid quality failure rather than a setup failure.
+- Decision: Close EXP-029. Do not rescue it with alternate checkpoints, extra views, fine-tuning, resolution sweeps, camera-policy changes, or private renders. Preserve the accepted q97 archive and require a genuinely different approved hypothesis for any next quality work.

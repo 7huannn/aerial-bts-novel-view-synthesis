@@ -106,7 +106,7 @@ def evaluate(manifest_path: Path, renders: Path, frozen_rois: dict[str, list[int
         if roi is not None:
             roi_metric = image_metrics(crop(reference, roi), crop(prediction, roi))
             roi_ratio = sharpness(crop(prediction, roi)) / max(sharpness(crop(reference, roi)), 1e-12)
-            row["bts_proxy"] = roi_metric | {"sharpness_ratio": roi_ratio}
+            row["bts_proxy"] = {**roi_metric, "sharpness_ratio": roi_ratio}
             roi_rows.append(row["bts_proxy"])
             rois[frame_id] = roi
         full_rows.append(metric)

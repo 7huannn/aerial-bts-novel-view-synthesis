@@ -461,6 +461,21 @@ PYTHON=/home/thuan/miniconda3/envs/hidegs/bin/python \
 
 Return the complete terminal output and confirm those paths exist. Do not change the commit, depth encoder, resolution, iteration count, gates, loss weights, or retry behavior. Codex will verify exact provenance, 50-frame completeness, metric/render hashes, LPIPS, hard `0059–0061` artifacts, native review, peak VRAM, and every registered gate before updating EXP-024.
 
+## EXP-029 MVSGaussian approved public pilot
+
+EXP-029 completed and failed under D-043. It was a single 50-target public pilot using the pinned MVSGaussian commit `86ee0df0058a866733b5d778c05774d79297d6f5` and its public DTU-pretrained checkpoint. The adapter read only `outputs/processed/hcm0031_public/manifest.json`, selected three nearest source cameras for each target pose, and supplied a blank target tensor to the upstream ray builder; target ground-truth pixels were never read by the renderer.
+
+The complete user-run command is:
+
+```bash
+cd /media/thuan/Workspace/project/aerial-bts-novel-view-synthesis
+bash scripts/run_mvsgs_quality_pilot.sh 2>&1 | tee outputs/exp029_mvsgs_terminal.log
+```
+
+The launcher checks the harness gate, clones and pins the official checkout, creates the Python 3.7.13 environment using Conda's `--no-channel-priority` flag, installs CUDA 11.6/PyTorch 1.13.1 extensions with a separate GCC 10.4 toolchain, and omits only upstream's optional video extras. Full-resolution final rasterization OOMed on the 7.62 GiB GPU; the verified retry used `mvsgs.cas_config.render_scale=[0.25,0.5]`, completed all 50 outputs, resized predictions to native dimensions, and scored `18.169278`. Do not rerun or promote this failed direction; retain its gate JSON and native renders as evidence only.
+
+Evidence: `outputs/challengers/mvsgs/hcm0031_public/exp029/renders`, `outputs/evaluation/hcm0031_public/mvsgs_gate/gate_result.json`, `outputs/exp029_mvsgs_retry3.log`, and `outputs/exp029_gate_final.log`. Do not generate private targets, rerun MVSGaussian, or replace the q97 archive.
+
 ## EXP-028 GIMM-VFI closed provenance
 
 EXP-028 completed and failed every quality gate under D-038. The commands and setup details below are provenance only. Do not execute this launcher again or alter its checkpoint, timestep, downsample, bracket, policy, or scene scope.
