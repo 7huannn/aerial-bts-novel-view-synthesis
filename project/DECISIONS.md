@@ -408,3 +408,13 @@ Append-only. Supersede an earlier decision with a new entry; do not rewrite the 
 - Mechanics: The launcher recovered the Python 3.7.13/Conda issue, built the pinned CUDA extensions with CUDA 11.6 and GCC 10.4, and rendered exactly 50 legal targets. Full-resolution final rasterization requested 9.95 GiB on a 7.62 GiB GPU; a 0.5 final-level render completed and was resized to native `1320x989` outputs.
 - Result: Candidate score `18.169278`, PSNR `10.959292`, SSIM `.243135`, true LPIPS `.892509`, BTS-proxy PSNR `10.617256`, focus ratio `.008684`, and `0/50` frame wins versus baseline score `65.717465`. Native review shows warped/blurred geometry, so this is a valid quality failure rather than a setup failure.
 - Decision: Close EXP-029. Do not rescue it with alternate checkpoints, extra views, fine-tuning, resolution sweeps, camera-policy changes, or private renders. Preserve the accepted q97 archive and require a genuinely different approved hypothesis for any next quality work.
+
+## D-044 — Clean closed EXP-029 artifacts
+
+- Date: 2026-07-14.
+- Status: completed with explicit user approval.
+- Recovery: closure code and canonical result records are committed at `bddc918` before deletion.
+- Dry-run: `scripts/report_artifact_cleanup.py` was run in dry-run mode; its unrelated registered cleanup targets were not applied.
+- Deleted: dedicated `external/MVSGaussian` checkout, Conda environments `mvsgs`, `mvsgs-build`, and `mvsgs-build10`, and disposable `outputs/challengers/mvsgs/hcm0031_public/exp029` renders/runtime files. These paths are not used by the retained q97 submission or any active experiment.
+- Retained: `outputs/evaluation/hcm0031_public/mvsgs_gate/gate_result.json`, `outputs/exp029_mvsgs_terminal.log`, `outputs/exp029_mvsgs_retry3.log`, and `outputs/exp029_gate_final.log`.
+- Gate state: EXP-029 remains `failed`; `project_harness.py gate EXP-029` must block reruns.

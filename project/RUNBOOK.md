@@ -472,9 +472,9 @@ cd /media/thuan/Workspace/project/aerial-bts-novel-view-synthesis
 bash scripts/run_mvsgs_quality_pilot.sh 2>&1 | tee outputs/exp029_mvsgs_terminal.log
 ```
 
-The launcher checks the harness gate, clones and pins the official checkout, creates the Python 3.7.13 environment using Conda's `--no-channel-priority` flag, installs CUDA 11.6/PyTorch 1.13.1 extensions with a separate GCC 10.4 toolchain, and omits only upstream's optional video extras. Full-resolution final rasterization OOMed on the 7.62 GiB GPU; the verified retry used `mvsgs.cas_config.render_scale=[0.25,0.5]`, completed all 50 outputs, resized predictions to native dimensions, and scored `18.169278`. Do not rerun or promote this failed direction; retain its gate JSON and native renders as evidence only.
+The launcher checks the harness gate, clones and pins the official checkout, creates the Python 3.7.13 environment using Conda's `--no-channel-priority` flag, installs CUDA 11.6/PyTorch 1.13.1 extensions with a separate GCC 10.4 toolchain, and omits only upstream's optional video extras. Full-resolution final rasterization OOMed on the 7.62 GiB GPU; the verified retry used `mvsgs.cas_config.render_scale=[0.25,0.5]`, completed all 50 outputs, resized predictions to native dimensions, and scored `18.169278`. The checkout, environments, and disposable renders were removed after closure; only compact logs and the gate JSON remain. Do not rerun or promote this failed direction.
 
-Evidence: `outputs/challengers/mvsgs/hcm0031_public/exp029/renders`, `outputs/evaluation/hcm0031_public/mvsgs_gate/gate_result.json`, `outputs/exp029_mvsgs_retry3.log`, and `outputs/exp029_gate_final.log`. Do not generate private targets, rerun MVSGaussian, or replace the q97 archive.
+Evidence: `outputs/evaluation/hcm0031_public/mvsgs_gate/gate_result.json`, `outputs/exp029_mvsgs_retry3.log`, and `outputs/exp029_gate_final.log`. Do not generate private targets, rerun MVSGaussian, or replace the q97 archive.
 
 ## EXP-028 GIMM-VFI closed provenance
 
