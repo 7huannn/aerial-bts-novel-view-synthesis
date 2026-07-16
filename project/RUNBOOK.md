@@ -9,10 +9,12 @@ Per scene, the organizer supplies training RGB images, COLMAP `sparse/0/{cameras
 The reported competition score combines LPIPS, SSIM, and normalized PSNR:
 
 ```text
-score = 0.4 * (1 - LPIPS) + 0.3 * SSIM + 0.3 * PSNR_norm
+PSNR_norm       = clamp(PSNR / 50, 0, 1)
+scene_score     = 0.4 * (1 - LPIPS) + 0.3 * SSIM + 0.3 * PSNR_norm
+leaderboard_score = 100 * mean(scene_score over every required scene)
 ```
 
-The exact official PSNR normalization is not verified in repository code. Current local `lpips_proxy` is mean absolute error, not LPIPS. Never label local PSNR or proxy values as competition score.
+`PSNR_max=50` is verified because the official EXP-026/027 PSNR, SSIM, and LPIPS components reproduce its displayed score. Missing or extra scenes invalidate scoring. Exact organizer LPIPS/SSIM implementation details remain unpublished. Current local `lpips_proxy` is mean absolute error, not LPIPS; never substitute it into the competition formula or label proxy-based results as official score.
 
 Competition constraints:
 
